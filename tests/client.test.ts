@@ -133,7 +133,9 @@ test("client: a negotiation with the SDK; each firm issues its agent's mandate l
   assert.deepEqual(b.kind === "finished" && b.result.outcome, { kind: "negotiation", round: 2, deal: true, price: 113_500, buyerOffer: 114_000, sellerOffer: 113_000 });
   assert.equal(s.kind, "finished");
   assert.equal(w.sent.filter((x) => x.path.endsWith("/disclose")).length >= 2, true, "a side disclosed each opened round");
-  for (const side of [buyer, seller]) assert.deepEqual(await side.verify(), { ok: true, outcome: { deal: true, price: 113_500, round: 2 }, matchesReported: true });
+  // Given only an item, the session still opens with a term sheet: the item alone, named by every round.
+  const itemOnly = termSheetHash({ format: "mattering.term-sheet/1", title: "Receivable RCV-4471: £120,000, due in 60 days" });
+  for (const side of [buyer, seller]) assert.deepEqual(await side.verify(), { ok: true, outcome: { deal: true, price: 113_500, round: 2 }, matchesReported: true, termSheet: itemOnly });
   const resumed = w.client().resume(seller.secrets());
   assert.equal((await resumed.state()).phase, "finished", "a participant picks up again from its secrets");
 });
