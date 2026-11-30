@@ -1,6 +1,6 @@
 # The platform API, version 1
 
-Run sealed-bid auctions, negotiations and limit matches from your own systems. Nobody, Mattering included, can read a bid before the agreed time, and every result comes with evidence you can check without trusting Mattering. The design and its assumptions are in [api-design.md](api-design.md); the full description is served at `/api/v1/openapi.json`.
+Run sealed-bid auctions, negotiations and limit matches from your own systems. Nobody, Mattering included, can read a bid before the agreed time, and every result comes with evidence you can check without trusting Mattering. The design and its assumptions are in the design notes of Mattering Cloud (private); the full description is served at `/api/v1/openapi.json`.
 
 **Demonstration environment.** Proof of concept, not security reviewed. Results are not legally binding and no payment is made or arranged. Every response carries `Mattering-Environment: demonstration`.
 

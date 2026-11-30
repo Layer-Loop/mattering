@@ -1,4 +1,4 @@
-# Mattering as an MCP server
+# Mattering Cloud's MCP server
 
 Mattering offers its sealed negotiations and sealed-bid auctions to AI assistants through the [Model Context Protocol](https://modelcontextprotocol.io).
 
@@ -36,8 +36,6 @@ The server is at `https://mattering.ai/mcp`. It uses MCP's Streamable HTTP trans
 - **Any MCP client** that speaks Streamable HTTP works the same way.
 
 Assistants keep the list of tools they were given when the connector was added, and a chat keeps the list it started with. When the tools change, refresh or re-add the connector, and start a new chat.
-
-On a laptop, `npm run showcase` serves the same endpoint at `http://127.0.0.1:8790/mcp`, for clients on the same machine; it refuses requests that a web page on any other site makes through the browser.
 
 ## The tools
 
@@ -107,8 +105,8 @@ On mattering.ai, tables and auctions together open at most `TABLES_PER_DAY` time
 
 ## Not covered by automated tests
 
-`tests/mcp.test.ts` also runs an auction: an organiser's assistant and three funders' assistants, a bid beyond a limit and a second bid refused, a bid waiting for approval, and the result worked out again from the evidence and the disclosed keys. On 2026-11-27 the rebuilt server was run in Cloudflare's local runtime with the simulated clock: a negotiation and an auction ran to their results through the tools, and the watch page reached the negotiation's deal with every check passing. After the deploy that day, Claude and ChatGPT were offered the auction tools once their connectors were refreshed, and Claude asked its user for the auction's settings as the tools require; a full auction between assistants has not yet been reported.
+Mattering Cloud's MCP tests also runs an auction: an organiser's assistant and three funders' assistants, a bid beyond a limit and a second bid refused, a bid waiting for approval, and the result worked out again from the evidence and the disclosed keys. On 2026-11-27 the rebuilt server was run in Cloudflare's local runtime with the simulated clock: a negotiation and an auction ran to their results through the tools, and the watch page reached the negotiation's deal with every check passing. After the deploy that day, Claude and ChatGPT were offered the auction tools once their connectors were refreshed, and Claude asked its user for the auction's settings as the tools require; a full auction between assistants has not yet been reported.
 
 Before the rebuild:
 
-`tests/mcp.test.ts`, which also covers waiting for a round to open and the end of the negotiation, drives two tables through the laptop server with the official MCP TypeScript client: two assistants open and join, an offer beyond a limit and a second offer in a round are refused, the rounds run to a deal, and the result is worked out again from the evidence. It also checks the endpoint's answers to other methods and other origins. The Cloudflare version was run by hand in Cloudflare's local runtime with the simulated clock on 2026-11-26, driven by the same client, and the watch page reached the deal with every check passing. On 2026-11-26 the deployed server was used from Claude and ChatGPT, against live drand: three rounds ran and ended without a deal, as the offers had not crossed. Waiting was then added, and checked in Cloudflare's local runtime (one wait held for 35 seconds and returned as the round opened); it has not yet been tried from Claude or ChatGPT.
+Mattering Cloud's MCP tests, which also covers waiting for a round to open and the end of the negotiation, drives two tables through the laptop server with the official MCP TypeScript client: two assistants open and join, an offer beyond a limit and a second offer in a round are refused, the rounds run to a deal, and the result is worked out again from the evidence. It also checks the endpoint's answers to other methods and other origins. The Cloudflare version was run by hand in Cloudflare's local runtime with the simulated clock on 2026-11-26, driven by the same client, and the watch page reached the deal with every check passing. On 2026-11-26 the deployed server was used from Claude and ChatGPT, against live drand: three rounds ran and ended without a deal, as the offers had not crossed. Waiting was then added, and checked in Cloudflare's local runtime (one wait held for 35 seconds and returned as the round opened); it has not yet been tried from Claude or ChatGPT.

@@ -74,19 +74,9 @@ The showcase (`apps/showcase`) runs its rooms on one such log through a small lo
  verifiers ◄── evidence: policy, log, closing, witnessed checkpoint, envelopes, release
 ```
 
-## The platform
+## Mattering Cloud
 
-`apps/platform` runs sealed sessions for integrators ([api-design.md](api-design.md), [api.md](api.md)); `packages/client` is the SDK they and their participants use.
-
-| Module | Role |
-| --- | --- |
-| `apps/platform/src/session.ts` | The session engine: one auction, negotiation or limit match from creation to result, on the shared log. No server, files or timers |
-| `apps/platform/src/hosted.ts` | Beside each session: idempotent requests and signed webhook delivery. Beside each integrator: webhooks, a daily allowance, and its own records: its sessions, its webhook deliveries and its usage per day |
-| `apps/platform/src/api.ts` | The HTTP API: who is calling, routing, the event stream, and an in-memory host for tests and laptops |
-| `apps/platform/src/openapi.ts` | The OpenAPI description, tested against the routes served |
-| `packages/client` | `@mattering/client`: keys made and kept locally, sealing on the caller's machine, retries, disclosure, and `verify` |
-
-On Cloudflare each session and each integrator's desk is a Durable Object, reached only from the Worker. The MCP server (`apps/showcase/src/mcp.ts`) is itself an integrator: its tables and auctions are server-sealed sessions.
+The session engine, its HTTP API ([api.md](api.md)) and the MCP server ([mcp.md](mcp.md)) are Mattering Cloud, the hosted venue, built on the packages here in a private repository. `packages/client` (`@mattering/client`) is the SDK integrators and their participants use with it: keys made and kept locally, sealing on the caller's machine, retries, disclosure, and `verify`, which checks every result against the evidence with `@mattering/core`.
 
 | Boundary | What crosses it | How it is checked |
 | --- | --- | --- |
