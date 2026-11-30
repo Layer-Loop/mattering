@@ -96,7 +96,7 @@ The result gives the outcome, the receipt (with each round's evidence on the pub
 
 ## Server sealing
 
-For callers that cannot run code, such as a chat assistant, `"sealing": "server"` has Mattering hold the participants' keys and seal for them. Bids are then `{ "amount": 640 }`, offers `{ "price": 113500 }`, and a negotiation side joins with its `limit`, which becomes a mandate: offers beyond it are refused (`beyond-mandate`). Mattering could read or forge such bids, and every response says so in `trust`. A server-sealed limit match needs no bids at all.
+For callers that cannot run code, such as a chat assistant, `"sealing": "server"` has Mattering hold the participants' keys and seal for them. Bids are then `{ "amount": 640 }`, offers `{ "price": 113500 }`, and a negotiation side joins with its `limit`, which becomes a mandate: offers beyond it are refused (`beyond-mandate`). Mattering could read or forge such bids, and every response says so in `trust`. A server-sealed side's limit is never shown to anyone else, during the negotiation or after it, unless it joins with `"discloseLimit": true`; once the negotiation has ended, its own view carries `you.limitOpening`, the opening of its mandate's commitment, for it to show an auditor or use in a dispute. A server-sealed limit match needs no bids at all.
 
 ## Events
 
