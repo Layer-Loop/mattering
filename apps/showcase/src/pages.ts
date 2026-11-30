@@ -144,6 +144,7 @@ ${siteHeader(o, true)}
 <section id="s-intro" class="screen" aria-label="About this demo">
 <p class="lead">${r.scenario}</p>
 <p class="how">${r.how}</p>
+<p class="how" data-firms hidden></p>
 <div class="start-row">
 <button id="start" class="primary" type="button" data-action="start">${r.start}</button>
 <p id="start-hint" class="hint">${r.hint}</p>

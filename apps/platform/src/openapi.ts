@@ -152,7 +152,7 @@ export const OPENAPI = {
           error: {
             type: "object",
             required: ["code", "message"],
-            properties: { code: { type: "string", examples: ["invalid", "out-of-range", "late", "duplicate", "beyond-mandate", "not-a-participant", "no-quorum", "wrong-phase", "incomplete", "forbidden", "unauthorised", "limit", "idempotency-mismatch"] }, message: { type: "string" } },
+            properties: { code: { type: "string", examples: ["invalid", "out-of-range", "late", "duplicate", "beyond-mandate", "unverified", "unsupported", "not-a-participant", "no-quorum", "wrong-phase", "incomplete", "forbidden", "unauthorised", "limit", "idempotency-mismatch"] }, message: { type: "string" } },
           },
         },
       },
@@ -181,7 +181,7 @@ export const OPENAPI = {
           invitation: { type: "string", pattern: "^inv_" },
           publicKey: { type: "string", description: "Client-sealed: the participant's Ed25519 public key, hex" },
           recipient: { type: "string", description: "Client-sealed negotiations: the participant's age recipient" },
-          mandate: { type: "object", description: "Client-sealed negotiations, optional: the organisation's signed mandate for publicKey (mattering.mandate/1)" },
+          mandate: { type: "object", description: "Client-sealed negotiations, optional: the organisation's signed mandate for publicKey (mattering.mandate/1, or mattering.mandate/2 naming the organisation's domain). A mandate naming a domain is accepted only if the domain publishes the organisation key (protocol section 10.1); the check is shown to both sides as organisation.verified, and refused as unverified, or unsupported where the server cannot check." },
           limit: { type: "integer", description: "Server-sealed negotiations: this side's limit, issued as a mandate" },
         },
       },

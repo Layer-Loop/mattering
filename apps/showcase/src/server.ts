@@ -16,7 +16,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { QUICKNET, generateKeyPair, scheduleClock, timeOfRound } from "@mattering/core";
+import { QUICKNET, checkOrganisation, generateKeyPair, scheduleClock, timeOfRound, type OrganisationCheck, type Side } from "@mattering/core";
 import { drandSource } from "@mattering/core/drand-http";
 import { TestBeacon, WallTestClock } from "@mattering/core/testing";
 import { memoryStore, readJson, readText, send } from "@mattering/witness";
@@ -58,9 +58,19 @@ export interface ShowcaseOptions {
   tableTimeScale?: number;
   /** The platform API's keys, at /api/v1: API key to integrator name. None by default. */
   apiKeys?: Record<string, string>;
+  /** Demo firms for the Negotiation Room whose domains publish their organisation keys: secret key and domain per side. */
+  demoFirms?: Partial<Record<Side, { secretKey: string; domain: string }>>;
+  /** How organisations are checked, for the platform and the Negotiation Room. Default: core's check, over the network. */
+  checkOrganisation?: (domain: string, key: string) => Promise<OrganisationCheck>;
 }
 
 /** Bundle a page's script for the browser: the rooms' page by default, or another entry under web/. */
+/** Demo firms from the environment: MATTERING_DEMO_FIRMS, JSON of the form {"buyer": {"secretKey", "domain"}, "seller": {...}}. */
+export function demoFirmsFromEnv(value = process.env.MATTERING_DEMO_FIRMS): ShowcaseOptions["demoFirms"] {
+  if (!value) return undefined;
+  return JSON.parse(value) as ShowcaseOptions["demoFirms"];
+}
+
 export async function bundlePage(minify = false, entry = "rooms/rooms.ts"): Promise<string> {
   const result = await build({
     entryPoints: [join(web, entry)],
@@ -108,6 +118,7 @@ export async function startShowcase(options: ShowcaseOptions): Promise<{ server:
   });
   // The Negotiation Room runs on the same log, with steps as long as the auction's phases.
   let savedNegotiation: NegotiationRoomState | undefined;
+  const checkOrg = options.checkOrganisation ?? ((domain: string, key: string) => checkOrganisation(domain, key));
   const negotiation = await NegotiationRoom.open({
     mode: options.mode,
     sourceFor,
@@ -120,6 +131,7 @@ export async function startShowcase(options: ShowcaseOptions): Promise<{ server:
     agentGapMs: options.agentGapMs ?? Math.min(1500, ((options.negotiationCloseAfter ?? (simulated ? 12 : 5)) * roundMs) / 4),
     ...(options.negotiate ? { decide: options.negotiate, decideLabel: options.negotiateLabel ?? "a language model" } : {}),
     ...(options.decideTimeoutMs ? { decideTimeoutMs: options.decideTimeoutMs } : {}),
+    ...(options.demoFirms ? { firms: options.demoFirms, checkOrganisation: checkOrg } : {}),
   });
 
   // The platform's sessions, in memory, on the same shared log: for the API at /api/v1, and for MCP clients.
@@ -131,6 +143,7 @@ export async function startShowcase(options: ShowcaseOptions): Promise<{ server:
     base: "/api/v1",
     evidenceUrl: (hash) => `${baseUrl}/api/policies/${hash}/evidence`,
     session: {
+      checkOrganisation: checkOrg,
       mode: options.mode,
       sourceFor,
       timeOfRound: (round) => (clock ? clock.timeOfRound(round) : timeOfRound(QUICKNET, round) * 1000),
@@ -260,10 +273,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const mode = process.argv.includes("offline") ? "simulated" : "live";
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const model = process.env.MATTERING_MODEL ?? DEFAULT_MODEL;
+  const demoFirms = demoFirmsFromEnv();
   const { url } = await startShowcase({
     mode,
     port: Number(process.env.PORT ?? 8790),
     ...(apiKey ? { decide: claudeDecider({ apiKey, model }), negotiate: claudeNegotiator({ apiKey, model }), negotiateLabel: modelLabel(model) } : {}),
+    ...(demoFirms ? { demoFirms } : {}),
   });
   console.log(apiKey ? `Agents: bids decided by ${model}, with a script as fallback.` : "Agents: scripted. Set ANTHROPIC_API_KEY to have a language model decide their bids.");
   console.log(`The demos are at ${url}/demo`);

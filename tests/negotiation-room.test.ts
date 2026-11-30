@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { BeaconInfo, MandateOpening, Side } from "@mattering/core";
+import { MANDATE_FORMAT_V2, generateKeyPair, type BeaconInfo, type Mandate, type MandateOpening, type Side } from "@mattering/core";
 import { verifyNegotiation, verifyNegotiationStep, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
 import { scriptedOffer } from "../apps/showcase/src/negotiation-room.ts";
 import { startShowcase } from "../apps/showcase/src/server.ts";
@@ -97,4 +97,32 @@ test("negotiation room: a rogue agent's offer beyond its mandate is shown as suc
   const acme = last.offers.find((o) => o.side === "buyer")!;
   assert.equal(acme.mandate, "beyond");
   assert.ok(acme.price! > openings.buyer.limit);
+});
+
+test("negotiation room: demo firms whose web addresses publish their keys; the mandates name them and each is checked at the start", async () => {
+  const acme = generateKeyPair();
+  const bolt = generateKeyPair();
+  // Only Acme's address publishes its key: Bolt's check fails, and is shown, not hidden.
+  const published: Record<string, string> = { "acme.demo.example": acme.publicKey };
+  const { url, stop } = await startShowcase({
+    mode: "simulated",
+    roundMs: 150,
+    demoFirms: { buyer: { secretKey: acme.secretKey, domain: "acme.demo.example" }, seller: { secretKey: bolt.secretKey, domain: "bolt.demo.example" } },
+    checkOrganisation: async (domain, key) => ({ ok: published[domain] === key, domain, key, checkedAt: new Date().toISOString(), ...(published[domain] === key ? { via: "well-known" as const } : { problem: "the well-known file answered 404" }) }),
+  });
+  try {
+    const page = await (await fetch(url + "/demo/negotiation")).text();
+    assert.match(page, /data-firms hidden/, "the page has a place to say where the firms publish their keys");
+    type Firms = Record<Side, { organisation: string; domain?: string }>;
+    type Shown = { domain: string; verified: boolean; problem?: string };
+    const before = (await (await fetch(url + "/negotiation/state")).json()) as { firms: Firms };
+    assert.deepEqual([before.firms.buyer.domain, before.firms.seller.domain], ["acme.demo.example", "bolt.demo.example"]);
+    const started = (await (await fetch(url + "/negotiation/start", { method: "POST", body: JSON.stringify({ rogue: false }) })).json()) as { run: { mandates: Record<Side, Mandate>; organisations: Record<Side, Shown> } };
+    assert.deepEqual([started.run.mandates.buyer.domain, started.run.mandates.buyer.organisation], ["acme.demo.example", acme.publicKey], "the buyer's mandate is signed by Acme's published key and names its address");
+    assert.equal(started.run.mandates.seller.format, MANDATE_FORMAT_V2);
+    assert.equal(started.run.organisations.buyer.verified, true);
+    assert.deepEqual([started.run.organisations.seller.verified, started.run.organisations.seller.problem], [false, "the well-known file answered 404"]);
+  } finally {
+    stop();
+  }
 });

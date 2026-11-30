@@ -44,7 +44,7 @@ const result = await session.result();
 const checked = await session.verify(); // { ok: true, matchesReported: true, outcome: … }
 ```
 
-For a negotiation, `join(invitation, { limit, organisation: { keys, name } })` issues the agent's mandate locally. Then `next()` and `offer(price)` run round by round, and the client discloses each opened round for you. `secrets()` and `resume()` let a participant or organiser pick a session up again, in another process.
+For a negotiation, `join(invitation, { limit, organisation: { keys, name } })` issues the agent's mandate locally. Add `domain` to the organisation, and the mandate names it: the platform then checks that the domain publishes the organisation key, at `https://<domain>/.well-known/mattering.json` or in DNS ([protocol §10.1](protocol.md)), refuses the join with `unverified` if it does not, and shows the check to both sides as `you.organisation` and `you.counterparty.organisation`, with when it was made. Then `next()` and `offer(price)` run round by round, and the client discloses each opened round for you. `secrets()` and `resume()` let a participant or organiser pick a session up again, in another process.
 
 ## A reverse auction, client-sealed
 

@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { MatteringError, closeTime, generateKeyPair, scheduleClock, type BeaconInfo } from "@mattering/core";
+import { MatteringError, checkOrganisation, closeTime, generateKeyPair, scheduleClock, type BeaconInfo, type OrganisationCheck } from "@mattering/core";
 import { TestBeacon, WallTestClock } from "@mattering/core/testing";
 import { memoryStore } from "@mattering/witness";
 import { Mattering, MatteringApiError, type Participant } from "@mattering/client";
@@ -25,7 +25,7 @@ interface Sent {
   idempotencyKey: string | null;
 }
 
-async function platform(options: { loseFirstBidReply?: boolean } = {}) {
+async function platform(options: { loseFirstBidReply?: boolean; checkOrganisation?: (domain: string, key: string) => Promise<OrganisationCheck> } = {}) {
   const clock = new WallTestClock(new TestBeacon(), Date.now() - 10 * ROUND_MS, ROUND_MS);
   const sourceFor = () => clock.source();
   const log = await LocalLogHost.open({
@@ -38,7 +38,7 @@ async function platform(options: { loseFirstBidReply?: boolean } = {}) {
   const p = localPlatform({
     keys: { [KEY]: "Northbank Receivables" },
     base: "/api/v1",
-    session: { mode: "simulated", sourceFor, timeOfRound: (r) => clock.timeOfRound(r), log, roundMs: ROUND_MS, releaseAfter: 3, timeScale: 0.05, fetch: async () => ({ ok: true, status: 200 }) },
+    session: { ...(options.checkOrganisation ? { checkOrganisation: options.checkOrganisation } : {}), mode: "simulated", sourceFor, timeOfRound: (r) => clock.timeOfRound(r), log, roundMs: ROUND_MS, releaseAfter: 3, timeScale: 0.05, fetch: async () => ({ ok: true, status: 200 }) },
   });
   // The host's timers.
   timers.push(setInterval(() => void p.work().catch(() => {}), 50));
@@ -158,4 +158,32 @@ test("client: it will not seal to a beacon it does not accept, and a retried bid
   assert.equal(posts[0]!.idempotencyKey, posts[1]!.idempotencyKey);
   assert.equal((receipt as { round: number }).round, 1);
   assert.equal((await session.state()).round!.bids, 1, "one bid, not two");
+});
+
+test("client: a firm that names its domain is verified on joining, the other side sees it, and one whose domain doesn't publish its key is refused", async () => {
+  const harrow = generateKeyPair();
+  // A stand-in for the web: harrowsupplies.example publishes Harrow's organisation key; nothing else is published.
+  const published = { "https://harrowsupplies.example/.well-known/mattering.json": JSON.stringify({ format: "mattering.organisation/1", domain: "harrowsupplies.example", name: "Harrow Supplies Ltd", keys: [harrow.publicKey] }) } as Record<string, string>;
+  const fakeWeb = async (url: string) => (published[url] ? new Response(published[url]) : new Response("", { status: 404 }));
+  const w = await platform({ checkOrganisation: (domain, key) => checkOrganisation(domain, key, { fetch: fakeWeb, resolver: "https://dns.example/resolve" }) });
+  const desk = w.client(KEY);
+  const session = await desk.sessions.create({ mechanism: "negotiation", terms: { item: "x", unit: "GBP", minPrice: 1, maxPrice: 200_000, rounds: 1 }, timing: { biddingSeconds: 30 }, invitations: [{ role: "buyer", label: "Northbank" }, { role: "seller", label: "Harrow" }] });
+  const code = (role: string) => session.invitations.find((i) => i.role === role)!.code!;
+  const expires = closeTime(w.beacon, 10_000_000);
+
+  // A firm naming a domain that does not publish its key is refused, and says why.
+  await assert.rejects(w.client().join(code("seller"), { limit: 100_000, organisation: { keys: generateKeyPair(), name: "Harrow Supplies", domain: "harrowsupplies.example", expires } }), (e: unknown) => e instanceof MatteringApiError && e.code === "unverified" && /well-known file does not list this key/.test(e.message));
+  // Harrow's real key is verified.
+  const seller = await w.client().join(code("seller"), { limit: 100_000, organisation: { keys: harrow, name: "Harrow Supplies", domain: "harrowsupplies.example", expires } });
+  const buyer = await w.client().join(code("buyer"), { limit: 120_000, organisation: { keys: generateKeyPair(), name: "Northbank", expires } });
+  const mine = (await seller.state()).you!;
+  assert.deepEqual([mine.organisation?.domain, mine.organisation?.verified, mine.organisation?.via, mine.organisation?.name], ["harrowsupplies.example", true, "well-known", "Harrow Supplies Ltd"]);
+  const theirs = (await buyer.state()).you!.counterparty!;
+  assert.deepEqual([theirs.label, theirs.organisation?.domain, theirs.organisation?.verified], ["Harrow", "harrowsupplies.example", true], "the buyer sees who it faces, verified");
+  assert.equal((await seller.state()).you!.counterparty!.organisation, undefined, "a firm that named no domain is not shown as verified");
+
+  // A server that can't check organisations refuses a mandate naming a domain, rather than accepting it unchecked.
+  const unchecked = await platform();
+  const s2 = await unchecked.client(KEY).sessions.create({ mechanism: "negotiation", terms: { item: "x", unit: "GBP", minPrice: 1, maxPrice: 200_000, rounds: 1 }, invitations: [{ role: "buyer" }, { role: "seller" }] });
+  await assert.rejects(unchecked.client().join(s2.invitations.find((i) => i.role === "seller")!.code!, { limit: 100_000, organisation: { keys: harrow, name: "Harrow Supplies", domain: "harrowsupplies.example", expires } }), (e: unknown) => e instanceof MatteringApiError && e.code === "unsupported");
 });

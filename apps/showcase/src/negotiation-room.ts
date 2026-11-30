@@ -21,6 +21,7 @@ import {
   type Mandate,
   type MandateOpening,
   type NegotiationPolicy,
+  type OrganisationCheck,
   type Side,
 } from "@mattering/core";
 import { asParty, discloseStep, negotiationPolicyHash, prepareOffer, verifyNegotiationStep, type StepInputs, type StepOutcome } from "@mattering/core/negotiation";
@@ -52,6 +53,8 @@ interface AgentState {
   recipient: string;
   mandate: Mandate;
   opening: MandateOpening;
+  /** Whether the mandate's domain published the organisation key when the negotiation started. */
+  organisation?: OrganisationCheck;
 }
 
 /** An offer an agent has chosen for a step, with its note if it may be shown. */
@@ -125,6 +128,14 @@ export interface NegotiationRoomOptions {
   allowModel?: () => Promise<boolean>;
   /** Milliseconds to wait for the model before the script decides. */
   decideTimeoutMs?: number;
+  /**
+   * Demo firms whose domains publish their organisation keys: each side's
+   * organisation secret key and its domain. A side without one gets a fresh
+   * organisation key each negotiation, which nothing vouches for.
+   */
+  firms?: Partial<Record<Side, { secretKey: string; domain: string }>>;
+  /** Asks whether a domain publishes a key, now: core's checkOrganisation. Used with `firms`. */
+  checkOrganisation?: (domain: string, key: string) => Promise<OrganisationCheck>;
 }
 
 const round5 = (n: number): number => Math.round(n / 5) * 5;
@@ -181,13 +192,16 @@ export class NegotiationRoom {
       const expires = closeTime(this.beacon, now + MAX_STEPS * (options.closeAfter + options.releaseAfter + 5)) + 3600;
       const agents = {} as Record<Side, AgentState>;
       for (const side of ["buyer", "seller"] as const) {
-        const org = generateKeyPair();
+        const firm = options.firms?.[side];
+        const org = firm ? generateKeyPair(firm.secretKey) : generateKeyPair();
         const signer = generateKeyPair();
         const box = await generateRecipientKeys();
         // Limits drawn so that the two overlap: a deal is possible, at a price neither side knows.
         const limit = side === "buyer" ? round5(9_700 + Math.random() * 100) : round5(9_600 + Math.random() * 100);
-        const { mandate, opening } = issueMandate(org, { organisationName: FIRMS[side].organisation, agent: signer.publicKey, side, unit: INVOICE.unit, limit, expires });
-        agents[side] = { orgSecret: org.secretKey, orgPublic: org.publicKey, signerSecret: signer.secretKey, identity: box.identity, recipient: box.recipient, mandate, opening };
+        const { mandate, opening } = issueMandate(org, { organisationName: FIRMS[side].organisation, ...(firm ? { domain: firm.domain } : {}), agent: signer.publicKey, side, unit: INVOICE.unit, limit, expires });
+        // The check is made once, at the start, and shown with when it was made. A failed one is shown, not hidden.
+        const organisation = firm && options.checkOrganisation ? await options.checkOrganisation(firm.domain, org.publicKey) : undefined;
+        agents[side] = { orgSecret: org.secretKey, orgPublic: org.publicKey, signerSecret: signer.secretKey, identity: box.identity, recipient: box.recipient, mandate, opening, ...(organisation ? { organisation } : {}) };
       }
       const useModel = options.decide !== undefined && (options.allowModel ? await options.allowModel().catch(() => false) : true);
       state.runs = id;
@@ -345,11 +359,17 @@ export class NegotiationRoom {
     });
   }
 
+  /** The firms as the page shows them, with the domain each publishes its key at, if it has one. */
+  private firms(): Record<Side, { organisation: string; agent: string; role: string; domain?: string }> {
+    const firm = (side: Side) => ({ ...FIRMS[side], ...(this.options.firms?.[side] ? { domain: this.options.firms[side]!.domain } : {}) });
+    return { buyer: firm("buyer"), seller: firm("seller") };
+  }
+
   async view(): Promise<Record<string, unknown>> {
     const log = await this.options.log.terms();
     // Who will choose the offers, said before anything starts: a model by name, or the scripts.
     const decider = this.options.decide ? (this.options.decideLabel ?? "a language model") : null;
-    const base = { mode: this.options.mode, beacon: this.beacon, invoice: INVOICE, firms: FIRMS, decider, serverTime: Date.now(), ...(log.ownCosigner ? { ownCosigner: log.ownCosigner } : {}) };
+    const base = { mode: this.options.mode, beacon: this.beacon, invoice: INVOICE, firms: this.firms(), decider, serverTime: Date.now(), ...(log.ownCosigner ? { ownCosigner: log.ownCosigner } : {}) };
     const run = this.state.run;
     if (!run) return { ...base, run: null };
     const steps = [];
@@ -374,7 +394,9 @@ export class NegotiationRoom {
       });
     }
     const mandates = { buyer: run.agents.buyer.mandate, seller: run.agents.seller.mandate };
-    return { ...base, run: { id: run.id, rogue: run.rogue, useModel: run.useModel, done: run.done, startedAt: run.startedAt, negotiationId: run.negotiationId, mandates, steps } };
+    const shown = (c?: OrganisationCheck) => c && { domain: c.domain, verified: c.ok, checkedAt: c.checkedAt, ...(c.via ? { via: c.via } : {}), ...(c.problem ? { problem: c.problem } : {}) };
+    const organisations = { buyer: shown(run.agents.buyer.organisation) ?? null, seller: shown(run.agents.seller.organisation) ?? null };
+    return { ...base, run: { id: run.id, organisations, rogue: run.rogue, useModel: run.useModel, done: run.done, startedAt: run.startedAt, negotiationId: run.negotiationId, mandates, steps } };
   }
 
   /**
