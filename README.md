@@ -62,7 +62,7 @@ Three rules shaped it:
 **For other implementations**
 
 - **Test vectors**: known inputs and outputs for every format, including two real drand rounds and a complete cosigned auction and negotiation, checked against this library on every test run ([test-vectors](test-vectors/README.md)).
-- **npm packages**, `@mattering/core` and the SDK `@mattering/client`, built and tested but not yet published ([below](#the-npm-packages)).
+- **npm packages**: [`@mattering/core`](https://www.npmjs.com/package/@mattering/core) and the SDK [`@mattering/client`](https://www.npmjs.com/package/@mattering/client), published ([below](#the-npm-packages)).
 
 The service runs the demo at mattering.ai, where each visitor gets a room of their own and every room writes into one shared log. It is still a proof of concept. Not yet built: range proofs, durable storage. [docs/claims.md](docs/claims.md) lists every claim with its status.
 
@@ -203,14 +203,20 @@ Everything needed to seal, open and verify, and to run the whole platform yourse
 
 ## The npm packages
 
-`@mattering/core` and `@mattering/client` are ready to publish but not yet on npm. `npm run pack` compiles both to JavaScript with type declarations in `.npm/core/` and `.npm/client/`, packs them, installs the packed copies together into an empty project, and checks that core seals, refuses to open early, opens on time and seals to a recipient; that the client works out an auction's result from its evidence and refuses a bad invitation; and that both packages' types resolve. The client is compiled against core's published declarations and depends on exactly the same version of core. Publishing is then, core first:
+[`@mattering/core`](https://www.npmjs.com/package/@mattering/core) and [`@mattering/client`](https://www.npmjs.com/package/@mattering/client) are on npm, at version 0.1.0:
+
+```bash
+npm install @mattering/client
+```
+
+To release a new version, raise the versions in `packages/core/package.json` and `packages/client/package.json`, then run `npm run pack`. It compiles both to JavaScript with type declarations in `.npm/core/` and `.npm/client/`, packs them, installs the packed copies together into an empty project, and checks that core seals, refuses to open early, opens on time and seals to a recipient; that the client works out an auction's result from its evidence and refuses a bad invitation; and that both packages' types resolve. The client is compiled against core's published declarations and depends on exactly the same version of core. Then publish, core first, from an account in the `mattering` npm organisation:
 
 ```bash
 npm publish .npm/core --access public
 npm publish .npm/client --access public
 ```
 
-from an account that owns the `@mattering` scope. In this repository the workspace uses the TypeScript source directly.
+npm stages a new release for review before it becomes `latest`; until then the package page shows a placeholder version. In this repository the workspace uses the TypeScript source directly.
 
 ## Dependencies
 
