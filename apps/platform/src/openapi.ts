@@ -182,7 +182,7 @@ export const OPENAPI = {
           publicKey: { type: "string", description: "Client-sealed: the participant's Ed25519 public key, hex" },
           recipient: { type: "string", description: "Client-sealed negotiations: the participant's age recipient" },
           mandate: { type: "object", description: "Client-sealed negotiations, optional: the organisation's signed mandate for publicKey (mattering.mandate/1, or mattering.mandate/2 naming the organisation's domain). A mandate naming a domain is accepted only if the domain publishes the organisation key (protocol section 10.1); the check is shown to both sides as organisation.verified, and refused as unverified, or unsupported where the server cannot check." },
-          limit: { type: "integer", description: "Server-sealed negotiations: this side's limit, issued as a mandate" },
+          limit: { type: "integer", description: "Server-sealed negotiations: this side's limit, issued as a mandate. Never shown to anyone else unless discloseLimit is true" }, discloseLimit: { type: "boolean", description: "Server-sealed negotiations, optional: show this side's limit to anyone watching once the negotiation has ended. Default false" },
         },
       },
       Joined: { type: "object", properties: { participant: { type: "object" }, token: { type: "string", description: "Keep secret: it acts for this participant" }, session: { $ref: "#/components/schemas/Session" } } },

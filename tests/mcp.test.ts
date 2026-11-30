@@ -161,7 +161,7 @@ test("two assistants negotiate at a table through MCP, and anyone can check the 
     const chain = await verifyNegotiation(disclosures.map((d) => d.evidence), withFileKeys(Object.assign({}, ...disclosures.map((d) => d.fileKeys)) as Record<string, string>), verifier);
     assert.equal(chain.ok, true, chain.problem);
     assert.deepEqual(chain.outcome, { deal: true, price: 9675, buyerOffer: 9700, sellerOffer: 9650, step: 2 });
-    assert.deepEqual(disclosures[0]!.openings.buyer.limit, 9750);
+    assert.deepEqual(disclosures[0]!.openings, {}, "neither limit is shown, even after the negotiation has ended");
     assert.equal((await fetch(`${url}/demo/table?id=${tableId}`)).status, 200, "the watch page is served");
 
     // A token for the wrong table, or no token, is refused.

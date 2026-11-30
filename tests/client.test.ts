@@ -58,7 +58,7 @@ async function platform(options: { loseFirstBidReply?: boolean; checkOrganisatio
   };
   const beacon = clock.testBeacon.info as BeaconInfo;
   const client = (apiKey?: string) => new Mattering({ baseUrl: BASE, fetch: fetch as typeof globalThis.fetch, acceptedBeacons: [beacon], pollMs: 50, ...(apiKey ? { apiKey } : {}) });
-  return { client, sent, beacon, fetch };
+  return { client, sent, beacon, fetch, host: p.host };
 }
 
 test("client: a funding auction with the SDK; funders seal locally, the desk's own key opens the bids, and everyone checks the result", async () => {
@@ -219,4 +219,25 @@ test("client: an auction for a term sheet; bidders join on those terms, every bi
   assert.equal(evidence.termSheet?.title, sheet.title);
   const swapped = await w.client(KEY).verify({ ...evidence, termSheet: { ...sheet, quantity: { amount: 400, unit: "units" } } }, null, session.secrets().identity);
   assert.deepEqual([swapped.ok, swapped.problem], [false, "terms: the term sheet is not the one the policy names"]);
+});
+
+test("client: limits stay sealed after a server-sealed negotiation; a side that chooses to disclose its own is the only one shown, and each side gets its own opening", async () => {
+  const w = await platform();
+  const desk = w.client(KEY);
+  const session = await desk.sessions.create({ mechanism: "negotiation", sealing: "server", watch: true, terms: { item: "x", unit: "GBP", minPrice: 1, maxPrice: 1000, rounds: 1 }, timing: { biddingSeconds: 30 }, invitations: [{ role: "buyer", label: "Buyer" }, { role: "seller", label: "Seller" }] });
+  const code = (role: string) => session.invitations.find((i) => i.role === role)!.code!;
+  const buyer = await w.client().join(code("buyer"), { limit: 700 });
+  const seller = await w.client().join(code("seller"), { limit: 400, discloseLimit: true });
+  await buyer.checkIn();
+  for (const [p, price] of [[buyer, 600], [seller, 500]] as const) {
+    await p.next();
+    await p.offer(price);
+  }
+  await buyer.result();
+  const watched = (await w.host.session(session.id).call({ method: "GET", path: "/watch/disclosure", query: { round: "1" }, caller: { role: "public" } })).body as { openings: Record<string, { limit: number }> };
+  assert.deepEqual(Object.keys(watched.openings), ["seller"], "only the side that chose to disclose its limit is shown");
+  assert.equal(watched.openings.seller!.limit, 400);
+  const mine = (await buyer.state()).you!;
+  assert.equal(mine.limitOpening?.limit, 700, "each side can fetch its own opening, for an auditor or a dispute");
+  assert.equal((await seller.state()).you!.counterparty && "limitOpening" in (await seller.state()).you!.counterparty!, false, "and never the other side's");
 });

@@ -99,6 +99,8 @@ export interface SessionView {
     role: string;
     hasBid: boolean;
     limit?: number;
+    /** Server-sealed negotiations, once ended: the opening of your own mandate's commitment, to show an auditor or use in a dispute. Only you see it. */
+    limitOpening?: MandateOpening;
     /** Your own verified organisation, if your mandate named a domain. */
     organisation?: ShownOrganisation;
     /** Negotiations: the other side, and its verified organisation if it has one. */
@@ -188,6 +190,12 @@ export interface JoinOptions {
    * own hash and pinned.
    */
   expectTermSheet?: string;
+  /**
+   * Server-sealed negotiations: show this side's limit to anyone watching
+   * once the negotiation has ended. Off by default: a limit shown afterwards
+   * tells the other side how far this side would go.
+   */
+  discloseLimit?: boolean;
 }
 
 /** The session's term sheet, checked against the hash the session states, or a refusal. */
@@ -316,6 +324,7 @@ export class Mattering {
       if (negotiation) {
         if (options.limit === undefined) throw new MatteringApiError("invalid", "a server-sealed negotiation needs this side's limit: join(invitation, { limit })", 400);
         body.limit = options.limit;
+        if (options.discloseLimit) body.discloseLimit = true;
       }
     } else {
       const signer = options.mandate ? generateKeyPair(options.mandate.signingKey) : generateKeyPair();

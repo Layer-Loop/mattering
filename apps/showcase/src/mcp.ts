@@ -155,7 +155,7 @@ const TOOLS = [
         item: str("What is being negotiated, in one line, e.g. 'A Sony Bravia 65-inch TV, boxed'."),
         minPrice: int("The lowest price either side may offer, in whole units.", 0),
         maxPrice: int("The highest price either side may offer, in whole units.", 1),
-        limit: int("Your user's private limit, in whole units: as buyer the most they will pay, as seller the least they will accept. The other side never sees it during the negotiation."),
+        limit: int("Your user's private limit, in whole units: as buyer the most they will pay, as seller the least they will accept. The other side never sees it, during the negotiation or after it."),
         rounds: int("How many rounds at most, as your user chooses.", MCP_LIMITS.minRounds, MCP_LIMITS.maxRounds),
         roundSeconds: int(`How long each round stays open for offers, in seconds, as your user chooses: ${MCP_LIMITS.defaultRoundSeconds} suits autonomous bidding; allow 180 or more if your user approves each offer.`, MCP_LIMITS.minRoundSeconds, MCP_LIMITS.maxRoundSeconds),
         autonomous: AUTONOMOUS,

@@ -651,7 +651,20 @@ namespace Negotiation {
   const currentChain = (): NegotiationResult | undefined => (chain?.runId === state?.run?.id ? chain?.result : undefined);
   const startOf = (run: Run): number => run.startedAt ?? (run.steps[0] ? run.steps[0].closeAt - 15_000 : now());
   const judgedOf = (run: Run, step: number): Judged | undefined => judged.get(key(run.id, step));
-  const openings = (run: Run): Record<Side, MandateOpening> | undefined => run.steps.map((s) => judgedOf(run, s.step)).find(Boolean)?.disclosure.openings;
+  /** The limits a side has disclosed, if any. A watched table discloses none unless a side chose to: limits stay sealed. */
+  const openings = (run: Run): Partial<Record<Side, MandateOpening>> => run.steps.map((s) => judgedOf(run, s.step)).find(Boolean)?.disclosure.openings ?? {};
+  /** What the limits say, in a sentence: disclosed ones by amount, the rest as sealed. */
+  const limitsLine = (open: Partial<Record<Side, MandateOpening>>): string => {
+    const both = open.buyer && open.seller;
+    if (both) return `${table ? "Both sides disclosed their limits" : "Both firms disclose their limits to you, as they would to an auditor in a dispute"}: ${esc(WHO.buyer.short)} could pay at most <b>${money(open.buyer!.limit)}</b>; ${esc(WHO.seller.short)} could accept no less than <b>${money(open.seller!.limit)}</b>. Neither agent saw the other’s.`;
+    const one = SIDES.find((side) => open[side]);
+    const sealed = "stays sealed in its signed mandate: the other side never learns it";
+    if (one) {
+      const other: Side = one === "buyer" ? "seller" : "buyer";
+      return `${esc(WHO[one].short)} chose to disclose its limit: ${one === "buyer" ? "at most" : "no less than"} <b>${money(open[one]!.limit)}</b>. ${esc(WHO[other].short)}’s limit ${sealed}.`;
+    }
+    return `Neither limit is shown. Each ${sealed}, during the negotiation and after it, and only that side can disclose it, to an auditor or in a dispute.`;
+  };
   const allJudged = (run: Run): boolean => run.steps.length > 0 && run.steps.every((s) => s.phase === "released" && judgedOf(run, s.step));
   const offerOf = (run: Run, step: number, side: Side) => judgedOf(run, step)?.result.offers.find((o) => o.side === side && o.status === "valid");
 
@@ -874,13 +887,13 @@ namespace Negotiation {
       line = c?.problem ?? "";
     } else if (o?.deal) {
       head = beyond ? `A deal at ${money(o.price)}, but ${WHO[beyond].short}’s agent broke its limit` : table ? `A deal at ${money(o.price)}` : `Acme pays ${money(o.price)} today`;
-      line = `${table ? `${table.terms.item}.` : `For the ${money(10_000)} invoice due in 60 days.`} In round ${o.step}, ${WHO.buyer.short} offered ${money(o.buyerOffer)} and ${WHO.seller.short} asked ${money(o.sellerOffer)}, so they met in the middle.${beyond === "buyer" ? ` ${WHO.buyer.short}’s offer was above what its firm allowed.` : beyond === "seller" ? ` ${WHO.seller.short}’s price was below what its firm allowed.` : " Both agents stayed within their limits."}`;
+      line = `${table ? `${table.terms.item}.` : `For the ${money(10_000)} invoice due in 60 days.`} In round ${o.step}, ${WHO.buyer.short} offered ${money(o.buyerOffer)} and ${WHO.seller.short} asked ${money(o.sellerOffer)}, so they met in the middle.${beyond === "buyer" ? ` ${WHO.buyer.short}’s offer was above what its firm allowed.` : beyond === "seller" ? ` ${WHO.seller.short}’s price was below what its firm allowed.` : open.buyer && open.seller ? " Both agents stayed within their limits." : ""}`;
     } else {
       head = "No deal";
       line = table ? `The offers didn’t cross in ${run.steps.length} rounds.` : `The offers didn’t cross in ${run.steps.length} rounds, so Acme pays the full ${money(10_000)} when the invoice is due.`;
     }
     return `<p class="eyebrow">Result</p><h2 class="result-h${beyond ? " bad" : ""}">${esc(head)}</h2><p class="lead">${esc(line)}</p>
-${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.buyer.short)} could pay at most <b>${money(open.buyer.limit)}</b>; ${esc(WHO.seller.short)} could accept no less than <b>${money(open.seller.limit)}</b>. Neither agent saw the other’s.</p>` : ""}`;
+${c?.ok ? `<p class="limits">${limitsLine(open)}</p>` : ""}`;
   }
 
   export function draw(): "intro" | "live" | "result" {
@@ -913,8 +926,10 @@ ${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.b
     const g = grouped(all, EVIDENCE_GROUPS, "intact");
     const offers = steps.flatMap((j) => j.result.offers.filter((o) => o.side));
     const valid = offers.filter((o) => o.status === "valid").length;
-    const open = steps[0]?.disclosure.openings;
-    const limitsOk = offers.every((o) => o.mandate !== "opening-invalid" && o.mandate !== "undisclosed");
+    const open: Partial<Record<Side, MandateOpening>> = steps[0]?.disclosure.openings ?? {};
+    const disclosed = SIDES.filter((side) => open[side]);
+    // A limit not disclosed is sealed, not a failure: only a disclosed one that does not match its mandate is.
+    const limitsOk = offers.every((o) => o.mandate !== "opening-invalid" && (o.mandate !== "undisclosed" || !open[o.side!]));
     const beyond = offers.filter((o) => o.mandate === "beyond");
     const rounds = steps.map((j) => num(j.disclosure.evidence.policy.releaseRound));
     const c = currentChain();
@@ -924,10 +939,12 @@ ${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.b
       { ok: allOk(g.clock!), text: `Each round’s key came from ${drand()}, at the agreed time`, detail: allOk(g.clock!) ? `Round${rounds.length > 1 ? "s" : ""} ${list(rounds)}: ${rounds.length > 1 ? "each" : "its"} signature checks out against ${mode === "live" ? "drand’s published" : "the simulated clock’s"} public key.` : failures(g.clock!) },
       { ok: allOk(g.cosigned!), text: "Each round’s offers were countersigned before they could be read", detail: allOk(g.cosigned!) ? "Both offers of every round are in the log as countersigned when the round closed." : failures(g.cosigned!) },
       { ok: allOk(g.intact!), text: "Nothing in the log was changed or removed", detail: allOk(g.intact!) ? "The log’s Merkle root matches the one the cosigner signed." : failures(g.intact!) },
-      { ok: allOk(g.opens!) && valid === offers.length && limitsOk, text: "Every offer opens and matches its entry, and the disclosed limits match the firms’ mandates", detail: `${valid} of ${offers.length} offers. ${limitsOk ? "Both" : "Not all"} limits.` },
-      beyond.length === 0
-        ? { ok: true, text: "Both agents stayed within their limits", detail: open ? `${WHO.buyer.short} never offered more than ${money(open.buyer.limit)}. ${WHO.seller.short} never asked less than ${money(open.seller.limit)}.` : "Every offer was within its mandate." }
-        : { ok: false, text: beyond.every((b) => b.side === "buyer") ? `${WHO.buyer.short}’s agent stayed within its limit` : beyond.every((b) => b.side === "seller") ? `${WHO.seller.short}’s agent stayed within its limit` : "Both agents stayed within their limits", detail: beyond.map((b) => `Round ${stepOf(b)}: ${b.side === "buyer" ? `${WHO.buyer.short} offered` : `${WHO.seller.short} asked`} ${money(b.price!)}; its limit was ${money(open![b.side!].limit)}.`).join(" ") },
+      { ok: allOk(g.opens!) && valid === offers.length && limitsOk, text: disclosed.length ? "Every offer opens and matches its entry, and the disclosed limits match the firms’ mandates" : "Every offer opens and matches its entry", detail: `${valid} of ${offers.length} offers.${disclosed.length ? ` ${limitsOk ? (disclosed.length === 2 ? "Both" : "The disclosed") : "Not all"} limits.` : ""}` },
+      disclosed.length === 0
+        ? { ok: true, text: "Both limits stay sealed", detail: "Each side’s limit was fixed before the first round, in a signed mandate whose limit nobody else can read. Neither is shown, during the negotiation or after it; only that side can disclose its own, to show whether its agent stayed within it." }
+        : beyond.length === 0
+        ? { ok: true, text: disclosed.length === 2 ? "Both agents stayed within their limits" : `${WHO[disclosed[0]!].short}’s agent stayed within its disclosed limit`, detail: disclosed.map((side) => (side === "buyer" ? `${WHO.buyer.short} never offered more than ${money(open.buyer!.limit)}.` : `${WHO.seller.short} never asked less than ${money(open.seller!.limit)}.`)).join(" ") + (disclosed.length === 1 ? " The other side’s limit stays sealed." : "") }
+        : { ok: false, text: beyond.every((b) => b.side === "buyer") ? `${WHO.buyer.short}’s agent stayed within its limit` : beyond.every((b) => b.side === "seller") ? `${WHO.seller.short}’s agent stayed within its limit` : "Both agents stayed within their limits", detail: beyond.map((b) => `Round ${stepOf(b)}: ${b.side === "buyer" ? `${WHO.buyer.short} offered` : `${WHO.seller.short} asked`} ${money(b.price!)}; its limit was ${money(open[b.side!]!.limit)}.`).join(" ") },
       ...(await organisationItems(run)),
       ...termSheetItems(steps),
       { ok: c?.ok === true && allOk(g.rules!), text: o?.deal ? "The price, worked out again here" : "The result, worked out again here", detail: !c ? "Could not be worked out." : !c.ok ? (c.problem ?? "The rounds do not form one negotiation.") : o?.deal ? `(${money(o.buyerOffer)} + ${money(o.sellerOffer)}) ÷ 2 = ${money(o.price)}${(o.buyerOffer + o.sellerOffer) % 2 ? ", rounded down to a whole number" : ""}.` : `No deal: the offers did not cross in ${steps.length} rounds.` },

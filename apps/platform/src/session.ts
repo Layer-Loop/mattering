@@ -132,6 +132,13 @@ interface Participant {
   secretKey?: string;
   identity?: string;
   opening?: MandateOpening;
+  /**
+   * Server-sealed negotiations: whether this side chose, on joining, to have
+   * its limit shown to anyone watching once the negotiation has ended. Off
+   * unless asked for: a limit shown afterwards tells the other side, and
+   * anyone it deals with again, how far this side would go.
+   */
+  discloseLimit?: boolean;
   /** Negotiations: present and ready. Round 1 begins once both sides are. */
   checkedIn?: boolean;
   /** A verified organisation: the check that the domain its mandate names published its organisation key, made on joining. */
@@ -564,6 +571,8 @@ export class Session {
           const issued = issueMandate(generateKeyPair(), { organisationName: participant.label, agent: keys.publicKey, side: invitation.role as Side, unit: t.unit, limit, expires: (await this.latestClose()) + 24 * 3600 });
           participant.mandate = issued.mandate;
           participant.opening = issued.opening;
+          if (input.discloseLimit === true) participant.discloseLimit = true;
+          else if (input.discloseLimit !== undefined && input.discloseLimit !== false) refuse("invalid", "discloseLimit: want true or false", 400);
         }
       }
       // Round 1 of a negotiation waits until both sides are present. The second to join is, by joining; the
@@ -883,7 +892,7 @@ export class Session {
     }
     let yours: Record<string, unknown> | undefined;
     if (me) {
-      yours = { ...(me.organisation ? { organisation: shownOrganisation(me.organisation) } : {}), id: me.id, label: me.label, role: me.role, hasBid: hasBid(me), ...(me.checkedIn !== undefined ? { checkedIn: me.checkedIn } : {}), ...(me.opening ? { limit: me.opening.limit } : {}), ...(me.metadata ? { metadata: me.metadata } : {}) };
+      yours = { ...(me.organisation ? { organisation: shownOrganisation(me.organisation) } : {}), id: me.id, label: me.label, role: me.role, hasBid: hasBid(me), ...(me.checkedIn !== undefined ? { checkedIn: me.checkedIn } : {}), ...(me.opening ? { limit: me.opening.limit } : {}), ...(me.opening && this.ended ? { limitOpening: me.opening } : {}), ...(me.metadata ? { metadata: me.metadata } : {}) };
       // A negotiation's two sides know who they face, and whether the other has sealed this round's offer.
       if (!this.isAuction) {
         const them = this.sideOf(otherSide(me.role as Side));
@@ -977,16 +986,19 @@ export class Session {
 
   /**
    * What anyone watching may check an opened round with: its evidence and its
-   * file keys. The mandates' openings, which give each side's limit, only once
-   * the negotiation has ended: before that they would tell each side the
-   * other's limit.
+   * file keys. Not the mandates' openings, which give each side's limit: a
+   * limit shown, even after the negotiation, tells the other side how far this
+   * side would go, which is what a stronger negotiator exploits next time. Only
+   * a side that chose to disclose its own (`discloseLimit` on joining) has its
+   * opening here, once the negotiation has ended. Each side can always fetch its
+   * own opening (`you.limitOpening`) to show an auditor or settle a dispute.
    */
   async watchDisclosure(n: number): Promise<Record<string, unknown>> {
     const st = this.state ?? refuse("not-found", "no such session", 404);
     if (!st.watch) refuse("forbidden", "this session cannot be watched", 403);
     const round = st.rounds[n - 1] ?? refuse("not-found", "no such round", 404);
     if (!round.disclosure) refuse("wrong-phase", "the offers have not opened yet");
-    const openings = this.ended ? { buyer: this.sideOf("buyer")!.opening, seller: this.sideOf("seller")!.opening } : {};
+    const openings = this.ended ? Object.fromEntries((["buyer", "seller"] as const).map((side) => [side, this.sideOf(side)!]).filter(([, p]) => (p as Participant).discloseLimit && (p as Participant).opening).map(([side, p]) => [side, (p as Participant).opening])) : {};
     return { evidence: await this.options.log.evidence(round.hash), fileKeys: round.disclosure, openings };
   }
 
