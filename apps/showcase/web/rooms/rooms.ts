@@ -17,6 +17,7 @@ import {
   parseNote,
   parseVkey,
   prepareBid,
+  termSheetProblem,
   verifyAuction,
   verifyStatements,
   type AuctionInputs,
@@ -615,7 +616,7 @@ namespace Negotiation {
     serverTime: number;
     run: Run | null;
     /** Present when watching a negotiation table run by two parties' own assistants. */
-    table?: { id: string; terms: { item: string; unit: string; minPrice: number; maxPrice: number; rounds: number }; waiting: boolean; ended?: string | null } | null;
+    table?: { id: string; terms: { item: string; unit: string; minPrice: number; maxPrice: number; rounds: number; sheet?: Record<string, any>; sheetHash?: string }; waiting: boolean; ended?: string | null } | null;
     firms?: Record<Side, { organisation: string; agent: string; domain?: string }>;
   }
   interface Disclosure { evidence: StepInputs; fileKeys: Record<string, string>; openings: Record<Side, MandateOpening> }
@@ -685,6 +686,7 @@ namespace Negotiation {
         WHO.seller.avatar = json.firms.seller.organisation.replace(/^the /i, "")[0]?.toUpperCase() ?? "S";
         unit = json.table.terms.unit;
         table = json.table;
+        if (json.table.terms.sheet) showTermSheet(json.table.terms.sheet, json.table.terms.sheetHash ?? "");
         // A table a side left before any round began has nothing else to show.
         const lead = document.querySelector("#s-intro .lead");
         if (lead && json.table.ended && !json.run) lead.textContent = `No deal: ${json.table.ended} before the first round.`;
@@ -920,9 +922,22 @@ ${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.b
         ? { ok: true, text: "Both agents stayed within their limits", detail: open ? `${WHO.buyer.short} never offered more than ${money(open.buyer.limit)}. ${WHO.seller.short} never asked less than ${money(open.seller.limit)}.` : "Every offer was within its mandate." }
         : { ok: false, text: beyond.every((b) => b.side === "buyer") ? `${WHO.buyer.short}’s agent stayed within its limit` : beyond.every((b) => b.side === "seller") ? `${WHO.seller.short}’s agent stayed within its limit` : "Both agents stayed within their limits", detail: beyond.map((b) => `Round ${stepOf(b)}: ${b.side === "buyer" ? `${WHO.buyer.short} offered` : `${WHO.seller.short} asked`} ${money(b.price!)}; its limit was ${money(open![b.side!].limit)}.`).join(" ") },
       ...(await organisationItems(run)),
+      ...termSheetItems(steps),
       { ok: c?.ok === true && allOk(g.rules!), text: o?.deal ? "The price, worked out again here" : "The result, worked out again here", detail: !c ? "Could not be worked out." : !c.ok ? (c.problem ?? "The rounds do not form one negotiation.") : o?.deal ? `(${money(o.buyerOffer)} + ${money(o.sellerOffer)}) ÷ 2 = ${money(o.price)}${(o.buyerOffer + o.sellerOffer) % 2 ? ", rounded down to a whole number" : ""}.` : `No deal: the offers did not cross in ${steps.length} rounds.` },
     ];
     checks = { status: "done", runId: run.id, at: now(), items };
+  }
+
+  /** With a term sheet: was every round's policy for exactly that sheet? Worked out here from the sheet's own hash. */
+  function termSheetItems(steps: Judged[]): CheckItem[] {
+    const sheet = table?.terms.sheet;
+    if (!sheet) return [];
+    const problems = steps.map((j, i) => ({ round: i + 1, problem: termSheetProblem(j.disclosure.evidence.policy as { termSheet?: string }, sheet) })).filter((p) => p.problem);
+    return [{
+      ok: problems.length === 0,
+      text: "Every offer was made for the term sheet shown above",
+      detail: problems.length === 0 ? `The sheet hashes to what each round’s policy names, so each offer was signed against these exact terms.` : problems.map((p) => `Round ${p.round}: ${p.problem}.`).join(" "),
+    }];
   }
 
   /** For mandates that name a domain: does that domain publish the key that signed the mandate? Asked from this browser, now. */
@@ -1053,6 +1068,24 @@ document.addEventListener("submit", (event) => {
   void Auction.bid(value).finally(draw);
   draw();
 });
+
+/** A table's term sheet, shown above the card for as long as the page is open. */
+function showTermSheet(sheet: Record<string, any>, hash: string): void {
+  const box = document.querySelector<HTMLElement>("[data-terms]");
+  if (!box || !box.hidden) return;
+  const rows: [string, string][] = [
+    ...(sheet.product ? [["Product", `${sheet.product.name}${sheet.product.identifier ? ` (${sheet.product.identifier})` : ""}`] as [string, string]] : []),
+    ...(sheet.quantity ? [["Quantity", `${sheet.quantity.amount} ${sheet.quantity.unit}`] as [string, string]] : []),
+    ...(sheet.specification ? [["Specification", sheet.specification] as [string, string]] : []),
+    ...(sheet.delivery ? [["Delivery", sheet.delivery] as [string, string]] : []),
+    ...(sheet.payment ? [["Payment", sheet.payment] as [string, string]] : []),
+    ...(sheet.priceCovers ? [["The price covers", sheet.priceCovers] as [string, string]] : []),
+    ...((sheet.other ?? []) as { label: string; text: string }[]).map((o) => [o.label, o.text] as [string, string]),
+    ...((sheet.attachments ?? []) as { name: string; sha256: string }[]).map((a) => ["Attached", `${a.name} (SHA-256 ${a.sha256.slice(0, 16)}…)`] as [string, string]),
+  ];
+  box.innerHTML = `<h2>The terms</h2><p class="terms-title">${esc(String(sheet.title))}</p>${rows.length ? `<dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}<p class="small">Fixed before the first round: every offer is signed against these exact terms. Fingerprint ${esc(hash.slice(0, 16))}…</p>`;
+  box.hidden = false;
+}
 
 /** Where the Negotiation Room's firms publish their organisation keys, said before the start. */
 function showFirmAddresses(buyer: string, seller: string): void {

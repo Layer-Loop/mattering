@@ -80,6 +80,7 @@ const AUCTION_RULES =
   "Each bidder seals one bid; nobody, the organiser included, can read any bid until bidding closes and a public clock (drand) releases them. Then the best bid wins: the highest, or the lowest where the organiser is buying (funding, procurement). With a reserve, there is no winner unless the best bid reaches it. The organiser sees every bid; each bidder sees the winning bid and its own.";
 /** Who reads the notes, said wherever a note can be written. */
 const NOTES = "Notes are shown on the watch page, which both sides have, once the negotiation is over: the other side will read them then, so never put your limit or strategy in one.";
+const SHEET_RULE = "When a table or auction has a term sheet, every offer or bid is for exactly those terms, which cannot change once it is open: read each term back to your user before they commit.";
 
 const INSTRUCTIONS =
   `${DEMONSTRATION} The organisations are whoever the parties name, and are not verified. ${RULES} ${AUCTION_RULES} ` +
@@ -87,7 +88,7 @@ const INSTRUCTIONS =
   "Each side's limit is fixed before bidding: the buyer's most it may offer, the seller's least it may accept. An offer or bid beyond the user's own limit is refused, and none can be changed once sealed. " +
   "Nothing tells you when something happens: after joining, opening, offering or bidding, call wait_for_next_round, and keep calling it and following its nextStep until it is finished. " +
   "Your token starts tok_ and acts for your user: never show it to anyone. An invite starts inv_ and is the only thing to share with another party. Never tell anyone your user's limit. " +
-  `${NOTES} Proof of concept, not security reviewed: in this demonstration Mattering's server holds every party's keys and seals offers and bids for them.`;
+  `${SHEET_RULE} ${NOTES} Proof of concept, not security reviewed: in this demonstration Mattering's server holds every party's keys and seals offers and bids for them.`;
 
 type Schema = Record<string, unknown>;
 /** How long wait_for_next_round holds a call by default, and at most: under the timeouts assistants put on a tool call. */
@@ -98,6 +99,44 @@ const int = (description: string, minimum?: number, maximum?: number): Schema =>
 const TOKEN = str("Your token: the secret code starting tok_, from the tool that opened or joined. Never an invite.");
 const AUTONOMOUS = { type: "boolean", description: "As your user chooses: true to make every offer or bid yourself, false to propose each to your user and seal it only once they approve it." };
 const APPROVED = { type: "boolean", description: "Required when your user chose to approve each one: true only once they have approved this exact amount. Never set it on their behalf." };
+/** Optional terms beyond the one-line item: made into a term sheet whose hash every offer or bid is signed against. */
+const TERMS = {
+  type: "object",
+  description:
+    "Optional, only if your user wants the terms fixed beyond the one-line item, and only terms your user gives you: never invent or fill one in. They become a term sheet: every offer or bid is made for exactly these terms, and they cannot change once the table is open.",
+  properties: {
+    product: { type: "object", properties: { name: str("The product's name."), identifier: str("Its SKU, model or part number, if any.") }, required: ["name"], additionalProperties: false },
+    quantity: { type: "object", properties: { amount: int("How many, as a whole number.", 1), unit: str("Of what, e.g. 'units' or 'kg'.") }, required: ["amount", "unit"], additionalProperties: false },
+    specification: str("What exactly is supplied: condition, model, standard."),
+    delivery: str("Where and when it is delivered or collected."),
+    payment: str("When and how payment is made."),
+    priceCovers: str("What the price covers: per unit or for everything, and what it includes, such as delivery or tax."),
+    other: { type: "array", description: "Any other terms, each with a label.", items: { type: "object", properties: { label: str("The term's name, e.g. 'Warranty'."), text: str("The term.") }, required: ["label", "text"], additionalProperties: false } },
+  },
+  additionalProperties: false,
+};
+/** A term sheet from the item and a tool's optional terms; undefined without terms. */
+function sheetOf(item: unknown, terms: unknown): Record<string, unknown> | undefined {
+  if (terms === undefined || terms === null) return undefined;
+  if (typeof terms !== "object" || Array.isArray(terms)) refusal("terms: want an object of terms, or leave it out");
+  if (Object.keys(terms as object).length === 0) return undefined;
+  return { format: "mattering.term-sheet/1", title: typeof item === "string" ? item.replace(/\s+/g, " ").trim() : item, ...(terms as object) };
+}
+/** The terms as an assistant should read them back: the item, then each term in words. */
+function termsInWords(terms: { item?: string; sheet?: Record<string, any> }): string {
+  const s = terms.sheet;
+  if (!s) return "";
+  const lines = [
+    s.product ? `Product: ${s.product.name}${s.product.identifier ? ` (${s.product.identifier})` : ""}` : "",
+    s.quantity ? `Quantity: ${s.quantity.amount} ${s.quantity.unit}` : "",
+    s.specification ? `Specification: ${s.specification}` : "",
+    s.delivery ? `Delivery: ${s.delivery}` : "",
+    s.payment ? `Payment: ${s.payment}` : "",
+    s.priceCovers ? `The price covers: ${s.priceCovers}` : "",
+    ...((s.other ?? []) as { label: string; text: string }[]).map((o) => `${o.label}: ${o.text}`),
+  ].filter(Boolean);
+  return `\nThe term sheet, fixed for every offer or bid: ${s.title}.${lines.length ? `\n${lines.join("\n")}` : ""}`;
+}
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
@@ -122,6 +161,7 @@ const TOOLS = [
         autonomous: AUTONOMOUS,
         unit: str("The currency or unit of the prices. If left out, GBP: tell your user."),
         organisation: str("The name of the organisation you act for. If left out, 'The buyer' or 'The seller': tell your user."),
+        terms: TERMS,
       },
       required: ["side", "item", "minPrice", "maxPrice", "limit", "rounds", "roundSeconds", "autonomous"],
       additionalProperties: false,
@@ -221,6 +261,7 @@ const TOOLS = [
         reserve: int("Optional, if your user wants one: no winner unless the best bid reaches it. Public: bidders see it."),
         unit: str("The currency or unit of the bids. If left out, GBP: tell your user."),
         organisation: str("The name of the organisation you act for. If left out, 'The organiser'."),
+        terms: TERMS,
       },
       required: ["item", "minBid", "maxBid", "rule", "bidders", "biddingSeconds"],
       additionalProperties: false,
@@ -376,6 +417,8 @@ async function negotiationStatus(s: Sessions, backend: McpBackend, token: string
     youBidAutonomously: flagOf(you, "autonomous"),
     otherOrganisation: them?.label ?? null,
     state,
+    // With a term sheet, the terms every offer is for, so they can be read back at any point.
+    ...(me.terms.sheet ? { terms: { item: me.terms.item, sheet: me.terms.sheet, sheetHash: me.terms.sheetHash } } : {}),
     ...(invite ? { invite } : {}),
     currentRound:
       round && !ended && me.phase !== "created"
@@ -559,7 +602,7 @@ async function run(name: string, args: Record<string, any>, s: Sessions, backend
       const created = await s.asOrganiser(id, "POST", "/create", {
         id,
         mechanism: "negotiation",
-        terms: { item: args.item, unit, minPrice, maxPrice, rounds },
+        terms: { ...(sheetOf(args.item, args.terms) ? { sheet: sheetOf(args.item, args.terms) } : { item: args.item }), unit, minPrice, maxPrice, rounds },
         timing: { biddingSeconds: roundSeconds, quorumBy: quorumBy() },
         sealing: "server",
         watch: true,
@@ -569,7 +612,7 @@ async function run(name: string, args: Record<string, any>, s: Sessions, backend
       const invite = (created.invitations as { code: string; role: string }[]).find((i) => i.role === other)!.code;
       const joined = await s.call(id, { role: "public" }, "POST", "/join", { invitation: mine.code, limit, metadata: { autonomous: String(autonomous), opener: "1" } });
       const defaultsUsed = [...(args.unit === undefined ? [`unit: ${unit}`] : []), ...(args.organisation === undefined ? [`organisation: ${organisation}`] : [])];
-      return { tableId: id, side, token: joined.token, invite, terms: { item: created.terms.item, unit, minPrice, maxPrice, rounds, roundSeconds }, yourLimit: limit, autonomous, joinBy: quorumBy(), watchUrl: backend.watchUrl(id), ...(defaultsUsed.length ? { defaultsUsed } : {}) };
+      return { tableId: id, side, token: joined.token, invite, terms: { item: created.terms.item, unit, minPrice, maxPrice, rounds, roundSeconds, ...(created.terms.sheet ? { sheet: created.terms.sheet, sheetHash: created.terms.sheetHash } : {}) }, yourLimit: limit, autonomous, joinBy: quorumBy(), watchUrl: backend.watchUrl(id), ...(defaultsUsed.length ? { defaultsUsed } : {}) };
     }
     case "join_negotiation": {
       const invite = inviteOf(args.invite);
@@ -624,7 +667,7 @@ async function run(name: string, args: Record<string, any>, s: Sessions, backend
       const created = await s.asOrganiser(id, "POST", "/create", {
         id,
         mechanism: "sealed-bid-auction",
-        terms: { item: args.item, unit, minBid, maxBid, rule, ...(reserve !== undefined ? { reserve } : {}) },
+        terms: { ...(sheetOf(args.item, args.terms) ? { sheet: sheetOf(args.item, args.terms) } : { item: args.item }), unit, minBid, maxBid, rule, ...(reserve !== undefined ? { reserve } : {}) },
         timing: { biddingSeconds, quorumBy: quorumBy() },
         confidentiality: "organiser",
         sealing: "server",
@@ -726,7 +769,7 @@ function summary(tool: string, r: Status): string {
   switch (tool) {
     case "start_negotiation":
       return [
-        `The table is open. You are the ${r.side}, ${mode}.`,
+        `The table is open. You are the ${r.side}, ${mode}.${termsInWords(r.terms as never)}`,
         `Share only this invite with the other party: ${r.invite}`,
         `Your token, secret, for every other call: ${r.token}`,
         ...(Array.isArray(r.defaultsUsed) ? [`Defaults used, tell your user: ${(r.defaultsUsed as string[]).join(", ")}.`] : []),
@@ -734,14 +777,14 @@ function summary(tool: string, r: Status): string {
         "Now call wait_for_next_round until the other side joins.",
       ].join("\n");
     case "join_negotiation":
-      return `You have joined as the ${r.side}, ${mode}. Read the terms back to your user.\nYour token, secret, for every other call: ${r.token}\nWatch at ${r.watchUrl}\nRound 1 begins once the other side checks in: call wait_for_next_round.`;
+      return `You have joined as the ${r.side}, ${mode}. Read the terms back to your user.${termsInWords(r.terms as never)}\nYour token, secret, for every other call: ${r.token}\nWatch at ${r.watchUrl}\nRound 1 begins once the other side checks in: call wait_for_next_round.`;
     case "make_offer":
       return `Sealed: your offer of ${r.price} for round ${r.round}. Nobody can read it until the round opens at ${r.opensAt}. Now call wait_for_next_round.`;
     case "leave_negotiation":
       return "You have left the negotiation. It is over for both sides, with no deal.";
     case "start_auction":
       return [
-        `The auction is set up. You are its organiser and do not bid.`,
+        `The auction is set up. You are its organiser and do not bid.${termsInWords(r.terms as never)}`,
         `Give each bidder one of these invites, and nothing else: ${(r.invites as string[]).join(" ")}`,
         `Your token, secret, for every other call: ${r.token}`,
         ...(Array.isArray(r.defaultsUsed) ? [`Defaults used, tell your user: ${(r.defaultsUsed as string[]).join(", ")}.`] : []),
@@ -749,7 +792,7 @@ function summary(tool: string, r: Status): string {
         "Now call wait_for_next_round.",
       ].join("\n");
     case "join_auction":
-      return `You have joined the auction as ${r.name}, ${r.autonomous ? "bidding autonomously" : "asking your user to approve the bid"}. Read the terms back to your user.\nYour token, secret, for every other call: ${r.token}\n${r.biddingOpen ? "Bidding is open." : "Bidding opens once every invited bidder has joined."} Call wait_for_next_round.`;
+      return `You have joined the auction as ${r.name}, ${r.autonomous ? "bidding autonomously" : "asking your user to approve the bid"}. Read the terms back to your user.${termsInWords(r.terms as never)}\nYour token, secret, for every other call: ${r.token}\n${r.biddingOpen ? "Bidding is open." : "Bidding opens once every invited bidder has joined."} Call wait_for_next_round.`;
     case "place_bid":
       return `Sealed: your bid of ${r.amount}. Nobody can read it until bidding closes and the bids open at ${r.opensAt}. Now call wait_for_next_round.`;
     case "wait_for_next_round":
