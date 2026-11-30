@@ -98,7 +98,7 @@ test("organisations: a check finds the key in the well-known file, without follo
   const w = web({ [WELL_KNOWN]: { body: doc() } });
   const check = await checkOrganisation(DOMAIN, ORG.publicKey, { fetch: w.fetch, resolver: "https://dns.example/resolve", now: at });
   assert.deepEqual(check, { ok: true, domain: DOMAIN, key: ORG.publicKey, via: "well-known", name: "Harrow Supplies Ltd", checkedAt: "2026-12-01T10:00:00.000Z" });
-  assert.equal(w.asked[0]!.init.redirect, "error");
+  assert.equal(w.asked[0]!.init.redirect, "manual", "not \"error\", which Cloudflare Workers refuse");
   assert.equal(w.asked.length, 1, "DNS is not asked when the file lists the key");
 });
 
@@ -113,10 +113,16 @@ test("organisations: a check falls back to DNS, and says why it failed when neit
   assert.equal(no.ok, false);
   assert.match(no.problem!, /well-known file does not list this key.*DNS does not list this key/);
 
-  const down = web({ [WELL_KNOWN]: new TypeError("redirect"), [dnsUrl(DOMAIN)]: { status: 503, body: "" } });
+  const down = web({ [WELL_KNOWN]: new TypeError("fetch failed"), [dnsUrl(DOMAIN)]: { status: 503, body: "" } });
   const unreachable = await checkOrganisation(DOMAIN, ORG.publicKey, { fetch: down.fetch, resolver: "https://dns.example/resolve", now: at });
   assert.equal(unreachable.ok, false);
-  assert.match(unreachable.problem!, /could not be read \(redirect\).*DNS answered 503/);
+  assert.match(unreachable.problem!, /could not be read \(fetch failed\).*DNS answered 503/);
+
+  // A redirect is not followed, even to a file that lists the key.
+  const moved = web({ [WELL_KNOWN]: { status: 301, body: doc() } });
+  const redirected = await checkOrganisation(DOMAIN, ORG.publicKey, { fetch: moved.fetch, resolver: "https://dns.example/resolve", now: at });
+  assert.equal(redirected.ok, false);
+  assert.match(redirected.problem!, /redirects, and a check does not follow redirects/);
 
   const nothing = web({});
   assert.equal((await checkOrganisation("Not A Domain", ORG.publicKey, { fetch: nothing.fetch })).problem, "not a host name that can be checked");

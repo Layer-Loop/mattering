@@ -109,10 +109,13 @@ export async function checkOrganisation(domain: string, key: string, options: Ch
   const get = options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const problems: string[] = [];
 
-  // The well-known file: HTTPS, exactly this host, no redirects.
+  // The well-known file: HTTPS, exactly this host, no redirects. Asked with
+  // redirect "manual", not "error", which Cloudflare Workers refuse: a redirect
+  // comes back as a 3xx, or in a browser as an opaque redirect, and fails.
   try {
-    const response = await get(`https://${domain}/.well-known/mattering.json`, { redirect: "error", headers: { accept: "application/json" }, signal: AbortSignal.timeout(ORGANISATION_LIMITS.timeoutMs) });
-    if (!response.ok) problems.push(`the well-known file answered ${response.status}`);
+    const response = await get(`https://${domain}/.well-known/mattering.json`, { redirect: "manual", headers: { accept: "application/json" }, signal: AbortSignal.timeout(ORGANISATION_LIMITS.timeoutMs) });
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) problems.push("the well-known file redirects, and a check does not follow redirects");
+    else if (!response.ok) problems.push(`the well-known file answered ${response.status}`);
     else {
       const doc = parseOrganisationDocument(await bounded(response), domain);
       if (doc.keys.includes(key)) return { ok: true, domain, key, via: "well-known", ...(doc.name ? { name: doc.name } : {}), checkedAt };
