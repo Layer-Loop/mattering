@@ -1,0 +1,39 @@
+{
+  "description": "Term sheets (protocol.md, section 10.2): a term sheet, its canonical form, and its hash, which policies carry as termSheet: SHA-256 over the label mattering/term-sheet/v1, a zero byte, and the canonical form. The attachment is the text below, fixed by the plain SHA-256 of its UTF-8 bytes. Changing the quantity to 400 must give the second hash.",
+  "vectors": {
+    "sheet": {
+      "format": "mattering.term-sheet/1",
+      "title": "500 galvanised steel brackets, type B-112",
+      "product": {
+        "name": "Steel bracket B-112",
+        "identifier": "SKU 88-112-G"
+      },
+      "quantity": {
+        "amount": 500,
+        "unit": "units"
+      },
+      "specification": "Galvanised steel, 40 x 40 x 3 mm, to drawing B-112 revision C.",
+      "delivery": "Delivered within 14 days of the deal.",
+      "payment": "30 days from delivery.",
+      "priceCovers": "Price per unit, delivery included, VAT excluded.",
+      "other": [
+        {
+          "label": "Warranty",
+          "text": "12 months against manufacturing defects."
+        }
+      ],
+      "attachments": [
+        {
+          "name": "Drawing B-112 rev C.txt",
+          "sha256": "f0dcd7562b063a840f8b27df073d57b66cb7a6e3e3fda9252e64cf565798d8ca",
+          "bytes": 69,
+          "mediaType": "text/plain"
+        }
+      ]
+    },
+    "canonical": "{\"attachments\":[{\"bytes\":69,\"mediaType\":\"text/plain\",\"name\":\"Drawing B-112 rev C.txt\",\"sha256\":\"f0dcd7562b063a840f8b27df073d57b66cb7a6e3e3fda9252e64cf565798d8ca\"}],\"delivery\":\"Delivered within 14 days of the deal.\",\"format\":\"mattering.term-sheet/1\",\"other\":[{\"label\":\"Warranty\",\"text\":\"12 months against manufacturing defects.\"}],\"payment\":\"30 days from delivery.\",\"priceCovers\":\"Price per unit, delivery included, VAT excluded.\",\"product\":{\"identifier\":\"SKU 88-112-G\",\"name\":\"Steel bracket B-112\"},\"quantity\":{\"amount\":500,\"unit\":\"units\"},\"specification\":\"Galvanised steel, 40 x 40 x 3 mm, to drawing B-112 revision C.\",\"title\":\"500 galvanised steel brackets, type B-112\"}",
+    "expectedHash": "02d96ff3aff5701f81cbc9807c310bf7d7d5700f0d7905e940ddb495554a58e1",
+    "attachmentText": "Steel brackets, 40 x 40 x 3 mm, galvanised, per drawing B-112 rev C.\n",
+    "withQuantity400": "10efc0be520924dac54cd1fb3f724f1e665542cc7c2aa149c968c23e408ed642"
+  }
+}

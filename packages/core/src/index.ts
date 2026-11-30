@@ -170,3 +170,14 @@ export {
   type OrganisationCheck,
   type OrganisationDocument,
 } from "./organisation.ts";
+export {
+  TERM_SHEET_FORMAT,
+  TERM_SHEET_LIMITS,
+  assertTermSheet,
+  attachmentDigest,
+  attachmentProblem,
+  termSheetHash,
+  termSheetProblem,
+  type TermSheet,
+  type TermSheetAttachment,
+} from "./terms.ts";

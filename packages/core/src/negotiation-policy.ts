@@ -60,6 +60,11 @@ export interface NegotiationPolicy extends PolicyTerms {
   buyer: Party;
   seller: Party;
   rule: "midpoint-if-crossed";
+  /**
+   * Optional: the hash of the negotiation's term sheet (`termSheetHash`), so
+   * every offer is signed against those exact terms. The same in every step.
+   */
+  termSheet?: string;
 }
 
 const POLICY_KEYS = "beacon,buyer,closeRound,cosignerThreshold,cosigners,format,item,logFrom,maxPrice,minPrice,negotiationId,origin,previous,releaseRound,rule,seller,step,unit,witness";
@@ -74,8 +79,9 @@ function assertParty(party: unknown, field: string): asserts party is Party {
 }
 
 export function assertNegotiationPolicy(policy: NegotiationPolicy): void {
-  const keys = Object.keys(policy).sort().join(",");
-  if (keys !== POLICY_KEYS) throw new MatteringError("MALFORMED", `policy: unexpected fields (${keys})`);
+  const keys = Object.keys(policy).filter((k) => k !== "termSheet").sort().join(",");
+  if (keys !== POLICY_KEYS) throw new MatteringError("MALFORMED", `policy: unexpected fields (${Object.keys(policy).sort().join(",")})`);
+  if ("termSheet" in policy && !isLowerHex(policy.termSheet, 32)) throw new MatteringError("MALFORMED", "policy.termSheet: want a term sheet hash");
   if (policy.format !== NEGOTIATION_POLICY_FORMAT) throw new MatteringError("MALFORMED", "policy.format");
   for (const field of ["negotiationId", "item", "unit"] as const) {
     if (typeof policy[field] !== "string" || policy[field] === "") throw new MatteringError("MALFORMED", `policy.${field}`);

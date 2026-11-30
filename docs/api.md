@@ -62,6 +62,8 @@ curl -s https://mattering.ai/api/v1/sessions \
   }'
 ```
 
+To fix what is being sold, give `terms.sheet`, a term sheet ([protocol §10.2](protocol.md)), in place of `terms.item`: the item is its title, and every round's policy carries its hash, so every bid and offer is signed against those exact terms. Views show `terms.sheet` and `terms.sheetHash`, and the evidence includes the sheet. The SDK checks the sheet on joining, refuses unless it is the one expected with `join(code, { expectTermSheet })`, and refuses to seal in any round whose policy names other terms.
+
 The reply holds the session `id` and an invitation code for each funder. A funder joins with its code and its own Ed25519 public key, and keeps the token:
 
 ```bash
