@@ -62,7 +62,7 @@ Three rules shaped it:
 **For other implementations**
 
 - **Test vectors**: known inputs and outputs for every format, including two real drand rounds and a complete cosigned auction and negotiation, checked against this library on every test run ([test-vectors](test-vectors/README.md)).
-- **An npm package**, `@mattering/core`, built and tested but not yet published ([below](#the-npm-package)). The SDK, `@mattering/client`, is not packaged yet.
+- **npm packages**, `@mattering/core` and the SDK `@mattering/client`, built and tested but not yet published ([below](#the-npm-packages)).
 
 The service runs the demo at mattering.ai, where each visitor gets a room of their own and every room writes into one shared log. It is still a proof of concept. Not yet built: range proofs, durable storage. [docs/claims.md](docs/claims.md) lists every claim with its status.
 
@@ -201,9 +201,16 @@ Everything needed to seal, open and verify, and to run the whole platform yourse
 
 `tests/vectors.test.ts` checks the published [test vectors](test-vectors/README.md) against the library, so the two cannot drift apart. Two of the vectors are real drand quicknet rounds, checked offline from their recorded signatures.
 
-## The npm package
+## The npm packages
 
-`@mattering/core` is ready to publish but not yet on npm. `npm run pack:core` compiles it to JavaScript with type declarations in `.npm/core/`, packs it, installs the packed copy into an empty project, and checks that it seals, refuses to open early, opens on time, seals to a recipient, and that its types resolve. Publishing is then `npm publish .npm/core --access public`, from an account that owns the `@mattering` scope. In this repository the workspace uses the TypeScript source directly.
+`@mattering/core` and `@mattering/client` are ready to publish but not yet on npm. `npm run pack` compiles both to JavaScript with type declarations in `.npm/core/` and `.npm/client/`, packs them, installs the packed copies together into an empty project, and checks that core seals, refuses to open early, opens on time and seals to a recipient; that the client works out an auction's result from its evidence and refuses a bad invitation; and that both packages' types resolve. The client is compiled against core's published declarations and depends on exactly the same version of core. Publishing is then, core first:
+
+```bash
+npm publish .npm/core --access public
+npm publish .npm/client --access public
+```
+
+from an account that owns the `@mattering` scope. In this repository the workspace uses the TypeScript source directly.
 
 ## Dependencies
 

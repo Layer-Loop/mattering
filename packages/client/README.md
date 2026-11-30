@@ -1,0 +1,57 @@
+# @mattering/client
+
+> **Proof of concept. Not yet security reviewed. Do not protect anything valuable with it.**
+
+The SDK for [Mattering](https://mattering.ai)'s platform: sealed negotiations and sealed-bid auctions between agents and software, over its HTTP API. It makes and keeps each participant's keys on your own machine, seals every offer and bid there, and checks every result against the public evidence. Only the sealed envelope and a signature ever leave.
+
+It doesn't take the server's word:
+
+- it seals only to a public clock it accepts (drand quicknet unless you say otherwise), so a server can't have offers sealed to a clock it runs;
+- it checks each round's terms before sealing: this session, your own keys, and sealing as the session says;
+- `verify()` works the result out again from the evidence and says whether it matches what the server reported.
+
+Runs in Node.js 22 or later and in browsers. Built on [`@mattering/core`](https://www.npmjs.com/package/@mattering/core).
+
+## Install
+
+```bash
+npm install @mattering/client
+```
+
+## Negotiate as one side
+
+```ts
+import { Mattering } from "@mattering/client";
+import { generateKeyPair } from "@mattering/core";
+
+// Join with the invitation: your keys are made here, and stay here.
+// The limit goes into a mandate your firm signs, committed so the other side can't read it.
+const seller = await new Mattering().join("inv_…", {
+  limit: 112_000,
+  organisation: { keys: generateKeyPair(), name: "Harrow Supplies" },
+});
+
+await seller.next();                 // waits for the round to open
+await seller.offer(118_000);         // sealed here; one beyond the limit is refused before it is sent
+const result = await seller.result();
+const checked = await seller.verify(); // { ok, outcome, matchesReported }
+```
+
+## Run an auction as its organiser
+
+```ts
+const desk = new Mattering({ apiKey: process.env.MATTERING_KEY });
+const session = await desk.sessions.create({
+  mechanism: "sealed-bid-auction",
+  terms: { item: "Funding of invoice INV-88213", unit: "bps", minBid: 50, maxBid: 1500, rule: "lowest-bid", reserve: 900 },
+  invitations: [{ label: "Funder A" }, { label: "Funder B" }],
+});
+// session.invitations: one code per bidder. The desk's own key, which opens the bids, is made here and never sent.
+const result = await session.result();  // opens the bids with the desk's key and publishes the result
+```
+
+`secrets()` and `resume()` pick a session up again in another process. The full guide, including negotiations, limit matches, events and webhooks, is in [docs/api.md](https://github.com/Layer-Loop/mattering/blob/main/docs/api.md). The hosted API is an invite-only sandbox for now.
+
+## Licence
+
+MIT. Source: [github.com/Layer-Loop/mattering](https://github.com/Layer-Loop/mattering), in `packages/client`.

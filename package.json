@@ -24,7 +24,7 @@
     "showcase": "tsx apps/showcase/src/server.ts",
     "showcase:offline": "tsx apps/showcase/src/server.ts offline",
     "vectors": "tsx test-vectors/generate.ts",
-    "pack:core": "tsx scripts/pack-core.ts"
+    "pack": "tsx scripts/pack.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
