@@ -47,6 +47,7 @@ import {
   type Mandate,
   type MandateOpening,
   type NegotiationPolicy,
+  type OrganisationCheck,
   type SealedAuctionPolicy,
   type Side,
   type Submission,
@@ -124,6 +125,8 @@ interface Participant {
   opening?: MandateOpening;
   /** Negotiations: present and ready. Round 1 begins once both sides are. */
   checkedIn?: boolean;
+  /** A verified organisation: the check that the domain its mandate names published its organisation key, made on joining. */
+  organisation?: OrganisationCheck;
   /** The integrator's own data about this participant: shown to the organiser and to the participant. */
   metadata?: Record<string, string>;
   joinedAt: number;
@@ -203,6 +206,12 @@ export interface SessionState {
 
 export interface SessionOptions {
   mode: "live" | "simulated";
+  /**
+   * How to check a verified organisation: whether a domain publishes an
+   * organisation key (`checkOrganisation` from @mattering/core, with the host's
+   * fetch). Without it, a mandate that names a domain is refused, as it can't be checked.
+   */
+  checkOrganisation?: (domain: string, key: string) => Promise<OrganisationCheck>;
   sourceFor: () => BeaconSource;
   timeOfRound: (round: number) => number;
   log: LogHost;
@@ -238,6 +247,8 @@ export const sessionOf = (code: unknown): string | undefined => {
 const codeFor = (kind: "tok" | "inv", id: string): string => `${kind}_${id.slice(4)}_${randomHex(16)}`;
 const iso = (t: number): string => new Date(t).toISOString();
 const otherSide = (s: Side): Side => (s === "buyer" ? "seller" : "buyer");
+/** A verified organisation as a view shows it: the domain, and how and when it was checked. */
+const shownOrganisation = (c: OrganisationCheck) => ({ domain: c.domain, verified: c.ok, via: c.via, checkedAt: c.checkedAt, ...(c.name ? { name: c.name } : {}) });
 
 function text(value: unknown, field: string, fallback?: string): string {
   if (value === undefined && fallback !== undefined) return fallback;
@@ -506,6 +517,14 @@ export class Session {
             const problem = mandateProblem(input.mandate, { agent: participant.publicKey, side: invitation.role as Side, unit: st.terms.unit, at: await this.latestClose() });
             if (problem) refuse("invalid", `mandate: ${problem}`, 400);
             participant.mandate = input.mandate as Mandate;
+            // A mandate that names a domain is checked now: the domain must publish the key that signed it.
+            const domain = participant.mandate.domain;
+            if (domain) {
+              if (!this.options.checkOrganisation) refuse("unsupported", "mandate: this server can't check organisations, so a mandate naming a domain can't be accepted", 400);
+              const check = await this.options.checkOrganisation!(domain, participant.mandate.organisation);
+              if (!check.ok) refuse("unverified", `mandate: it names ${domain}, but ${check.problem ?? "that domain does not publish its organisation key"}`, 400);
+              participant.organisation = check;
+            }
           }
         }
       } else {
@@ -840,11 +859,11 @@ export class Session {
     }
     let yours: Record<string, unknown> | undefined;
     if (me) {
-      yours = { id: me.id, label: me.label, role: me.role, hasBid: hasBid(me), ...(me.checkedIn !== undefined ? { checkedIn: me.checkedIn } : {}), ...(me.opening ? { limit: me.opening.limit } : {}), ...(me.metadata ? { metadata: me.metadata } : {}) };
+      yours = { ...(me.organisation ? { organisation: shownOrganisation(me.organisation) } : {}), id: me.id, label: me.label, role: me.role, hasBid: hasBid(me), ...(me.checkedIn !== undefined ? { checkedIn: me.checkedIn } : {}), ...(me.opening ? { limit: me.opening.limit } : {}), ...(me.metadata ? { metadata: me.metadata } : {}) };
       // A negotiation's two sides know who they face, and whether the other has sealed this round's offer.
       if (!this.isAuction) {
         const them = this.sideOf(otherSide(me.role as Side));
-        yours.counterparty = them ? { label: them.label, role: them.role, hasBid: hasBid(them) } : null;
+        yours.counterparty = them ? { label: them.label, role: them.role, hasBid: hasBid(them), ...(them.organisation ? { organisation: shownOrganisation(them.organisation) } : {}) } : null;
       }
       if (this.isAuction && outcome?.kind === "auction") yours.yourBid = outcome.bids.find((b) => b.participant === me.id) ?? null;
     }
@@ -860,7 +879,7 @@ export class Session {
       timing: { ...(st.timing.opensAt ? { opensAt: iso(st.timing.opensAt) } : {}), biddingSeconds: st.timing.biddingSeconds, ...(st.timing.quorumBy ? { quorumBy: iso(st.timing.quorumBy) } : {}) },
       ...(round ? { round: { round: round.n, policyHash: round.hash, closesAt: iso(round.closeAt), closeRound: round.policy.closeRound, opensAt: iso(round.releaseAt), releaseRound: round.policy.releaseRound, bids: round.bids.length } } : {}),
       ...(!this.isAuction && insider && readsBids ? { openedRounds: st.rounds.filter((r) => r.outcome).map((r) => ({ round: r.n, buyerOffer: r.opened?.buyer ?? null, sellerOffer: r.opened?.seller ?? null, outcome: r.outcome, ...(this.ended && this.notesOf(r) ? { notes: this.notesOf(r) } : {}) })) } : {}),
-      ...(organiser ? { organiserRecipient: st.organiser.recipient ?? null, invitations: st.invitations.map((i) => ({ code: i.usedBy ? null : i.code, role: i.role, label: i.label, joined: i.usedBy !== undefined })), participants: st.participants.map((p) => ({ id: p.id, label: p.label, role: p.role, joined: iso(p.joinedAt), hasBid: hasBid(p), ...(p.metadata ? { metadata: p.metadata } : {}) })), ...(st.metadata ? { metadata: st.metadata } : {}) } : {}),
+      ...(organiser ? { organiserRecipient: st.organiser.recipient ?? null, invitations: st.invitations.map((i) => ({ code: i.usedBy ? null : i.code, role: i.role, label: i.label, joined: i.usedBy !== undefined })), participants: st.participants.map((p) => ({ ...(p.organisation ? { organisation: shownOrganisation(p.organisation) } : {}), id: p.id, label: p.label, role: p.role, joined: iso(p.joinedAt), hasBid: hasBid(p), ...(p.metadata ? { metadata: p.metadata } : {}) })), ...(st.metadata ? { metadata: st.metadata } : {}) } : {}),
       ...(yours ? { you: yours } : {}),
       ...(awaiting ? { awaiting } : {}),
       ...(left && insider ? { leftBy: { id: left.id, label: left.label, role: left.role } } : {}),
@@ -1005,7 +1024,9 @@ export class Session {
     const keys = Object.assign({}, ...st.rounds.map((r) => r.disclosure ?? {})) as Record<string, string>;
     const rounds = [];
     for (const r of st.rounds) rounds.push(await this.options.log.evidence(r.hash));
-    return { format: "mattering.session-evidence/1", sessionId: st.id, mechanism: st.mechanism, beacon: this.beacon, rounds, ...(this.mayReadBids(caller, me) && Object.keys(keys).length ? { fileKeys: keys } : {}) };
+    // Each verified organisation, by the public key of the participant it stands behind, with when it was checked.
+    const organisations = Object.fromEntries(st.participants.filter((p) => p.organisation).map((p) => [p.publicKey, p.organisation!]));
+    return { format: "mattering.session-evidence/1", sessionId: st.id, mechanism: st.mechanism, beacon: this.beacon, rounds, ...(Object.keys(organisations).length ? { organisations } : {}), ...(this.mayReadBids(caller, me) && Object.keys(keys).length ? { fileKeys: keys } : {}) };
   }
 
   /**

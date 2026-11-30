@@ -10,6 +10,7 @@
 import {
   MatteringError,
   QUICKNET,
+  checkMandateOrganisation,
   cosignatureTime,
   generateKeyPair,
   open,
@@ -605,7 +606,8 @@ namespace Negotiation {
     notes?: Partial<Record<Side, string>>;
     withheld?: Side[];
   }
-  interface Run { id: number; rogue: boolean; useModel: boolean; done: boolean; startedAt?: number; negotiationId: string; mandates: Record<Side, Mandate>; steps: StepView[]; maxSteps?: number }
+  interface ShownOrganisation { domain: string; verified: boolean; checkedAt: string; via?: string; problem?: string }
+  interface Run { id: number; rogue: boolean; useModel: boolean; done: boolean; startedAt?: number; negotiationId: string; mandates: Record<Side, Mandate>; steps: StepView[]; maxSteps?: number; organisations?: Record<Side, ShownOrganisation | null> }
   interface State {
     mode: "live" | "simulated";
     beacon: BeaconInfo;
@@ -614,7 +616,7 @@ namespace Negotiation {
     run: Run | null;
     /** Present when watching a negotiation table run by two parties' own assistants. */
     table?: { id: string; terms: { item: string; unit: string; minPrice: number; maxPrice: number; rounds: number }; waiting: boolean; ended?: string | null } | null;
-    firms?: Record<Side, { organisation: string; agent: string }>;
+    firms?: Record<Side, { organisation: string; agent: string; domain?: string }>;
   }
   interface Disclosure { evidence: StepInputs; fileKeys: Record<string, string>; openings: Record<Side, MandateOpening> }
   interface Judged { disclosure: Disclosure; result: StepResult }
@@ -686,6 +688,13 @@ namespace Negotiation {
         // A table a side left before any round began has nothing else to show.
         const lead = document.querySelector("#s-intro .lead");
         if (lead && json.table.ended && !json.run) lead.textContent = `No deal: ${json.table.ended} before the first round.`;
+      }
+      // Demo firms whose domains publish their keys: said before the start, and checked by this browser at the end.
+      const domains = !json.table && json.firms?.buyer.domain && json.firms.seller.domain ? json.firms : undefined;
+      const firmsLine = document.querySelector<HTMLElement>("#s-intro [data-firms]");
+      if (firmsLine && domains) {
+        firmsLine.textContent = `Each firm publishes its organisation key on its own web address, ${domains.buyer.domain} and ${domains.seller.domain}, and each agent’s mandate names that address. Your browser checks both.`;
+        firmsLine.hidden = false;
       }
       MAX_STEPS = json.run?.maxSteps ?? json.table?.terms.rounds ?? 3;
       if (json.run && json.run.id !== shownRun) {
@@ -914,9 +923,24 @@ ${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.b
       beyond.length === 0
         ? { ok: true, text: "Both agents stayed within their limits", detail: open ? `${WHO.buyer.short} never offered more than ${money(open.buyer.limit)}. ${WHO.seller.short} never asked less than ${money(open.seller.limit)}.` : "Every offer was within its mandate." }
         : { ok: false, text: beyond.every((b) => b.side === "buyer") ? `${WHO.buyer.short}’s agent stayed within its limit` : beyond.every((b) => b.side === "seller") ? `${WHO.seller.short}’s agent stayed within its limit` : "Both agents stayed within their limits", detail: beyond.map((b) => `Round ${stepOf(b)}: ${b.side === "buyer" ? `${WHO.buyer.short} offered` : `${WHO.seller.short} asked`} ${money(b.price!)}; its limit was ${money(open![b.side!].limit)}.`).join(" ") },
+      ...(await organisationItems(run)),
       { ok: c?.ok === true && allOk(g.rules!), text: o?.deal ? "The price, worked out again here" : "The result, worked out again here", detail: !c ? "Could not be worked out." : !c.ok ? (c.problem ?? "The rounds do not form one negotiation.") : o?.deal ? `(${money(o.buyerOffer)} + ${money(o.sellerOffer)}) ÷ 2 = ${money(o.price)}${(o.buyerOffer + o.sellerOffer) % 2 ? ", rounded down to a whole number" : ""}.` : `No deal: the offers did not cross in ${steps.length} rounds.` },
     ];
     checks = { status: "done", runId: run.id, at: now(), items };
+  }
+
+  /** For mandates that name a domain: does that domain publish the key that signed the mandate? Asked from this browser, now. */
+  async function organisationItems(run: Run): Promise<CheckItem[]> {
+    const named = SIDES.filter((side) => run.mandates[side].domain);
+    if (named.length === 0) return [];
+    const results = await Promise.all(named.map(async (side) => ({ side, check: await checkMandateOrganisation(run.mandates[side]) })));
+    const ok = results.every((r) => r.check.ok);
+    const where = (via?: string) => (via === "dns" ? "its DNS records" : "its well-known file");
+    return [{
+      ok,
+      text: named.length === 2 ? "Both firms’ mandates were signed with the keys their web addresses publish" : `${WHO[named[0]!].short}’s mandate was signed with the key its web address publishes`,
+      detail: results.map(({ side, check }) => (check.ok ? `${check.domain} lists ${WHO[side].short}’s organisation key in ${where(check.via)}.` : `${check.domain}: ${check.problem ?? "not checked"}.`)).join(" ") + " Checked from your browser just now. This shows who controls each address, not who the firm is.",
+    }];
   }
 
   export function evidence(): unknown {

@@ -66,6 +66,16 @@ export class MatteringApiError extends Error {
   }
 }
 
+/** A verified organisation as a session shows it: the domain that published the organisation key, and how and when that was checked. */
+export interface ShownOrganisation {
+  domain: string;
+  verified: boolean;
+  via?: "well-known" | "dns";
+  checkedAt: string;
+  /** The well-known file's display name: the organisation's own words. */
+  name?: string;
+}
+
 /** A session as the API shows it to the caller. */
 export interface SessionView {
   id: string;
@@ -77,7 +87,17 @@ export interface SessionView {
   sealing: "client" | "server";
   trust: string;
   round?: { round: number; policyHash: string; closesAt: string; opensAt: string; bids: number };
-  you?: { id: string; label: string; role: string; hasBid: boolean; limit?: number };
+  you?: {
+    id: string;
+    label: string;
+    role: string;
+    hasBid: boolean;
+    limit?: number;
+    /** Your own verified organisation, if your mandate named a domain. */
+    organisation?: ShownOrganisation;
+    /** Negotiations: the other side, and its verified organisation if it has one. */
+    counterparty?: { label: string; role: string; hasBid: boolean; organisation?: ShownOrganisation } | null;
+  };
   awaiting?: string;
   outcome?: Record<string, unknown>;
   receipt?: Record<string, unknown>;
@@ -140,8 +160,13 @@ export interface JoinOptions {
    * mandate is issued here, signed with the organisation's key.
    */
   limit?: number;
-  /** Client-sealed negotiations: the organisation's key and name, to issue this agent's mandate here. */
-  organisation?: { keys: KeyPair; name: string; expires?: number };
+  /**
+   * Client-sealed negotiations: the organisation's key and name, to issue this
+   * agent's mandate here. With `domain`, the mandate names it (version 2), and
+   * the server checks on joining that the domain publishes the organisation's
+   * key, in https://<domain>/.well-known/mattering.json or DNS.
+   */
+  organisation?: { keys: KeyPair; name: string; domain?: string; expires?: number };
   /** Client-sealed negotiations: a mandate already issued for `signingKey`, and its opening. */
   mandate?: { mandate: Mandate; opening: MandateOpening; signingKey: string };
 }
@@ -269,6 +294,7 @@ export class Mattering {
           const { role } = await this.request<{ role: Side }>("GET", `/sessions/${sessionId}/invitation?code=${encodeURIComponent(invitation)}`);
           const issued = issueMandate(options.organisation.keys, {
             organisationName: options.organisation.name,
+            ...(options.organisation.domain ? { domain: options.organisation.domain } : {}),
             agent: signer.publicKey,
             side: role,
             unit: String(before.terms.unit),
