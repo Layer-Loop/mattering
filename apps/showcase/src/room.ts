@@ -4,16 +4,19 @@
  * calls `handle` for requests and `work` whenever time has passed.
  */
 import {
+  AUCTION_POLICY_FORMAT,
   MatteringError,
-  POLICY_FORMAT,
   STATEMENT_POLICY_FORMAT,
   deadlineRound,
   generateKeyPair,
   prepareBid,
   prepareStatement,
+  termSheetHash,
   verifyAuction,
+  type AnyAuctionPolicy,
   type AuctionInputs,
-  type AuctionPolicy,
+  type SealedAuctionPolicy,
+  type TermSheet,
   type BeaconInfo,
   type BeaconSource,
   type Envelope,
@@ -40,9 +43,21 @@ interface AgentState {
   logIndex?: number;
 }
 
+/** What is being sold, fixed before bidding opens: every bid is signed against its hash. */
+export const SLOT_SHEET: TermSheet = {
+  format: "mattering.term-sheet/1",
+  title: SLOT.title,
+  quantity: { amount: 12, unit: "weeks" },
+  specification: "TV, streaming and outdoor advertising, run together across 12 weeks of spring, to the media plan agreed with the winner.",
+  payment: "In full before the campaign starts.",
+  priceCovers: "The whole 12-week package, in whole pounds.",
+};
+export const SLOT_SHEET_HASH = termSheetHash(SLOT_SHEET);
+
 interface RunState {
   id: number;
-  auction: AuctionPolicy;
+  /** Auctions since 1 December 2026 are version 4, naming the slot's term sheet; earlier runs were version 3. */
+  auction: AnyAuctionPolicy;
   auctionHash: string;
   forecast: StatementPolicy;
   forecastHash: string;
@@ -135,7 +150,8 @@ export class Room {
       const id = state.runs + 1;
       const log = await this.log.terms();
       const terms = { beacon: this.beacon, closeRound, releaseRound, witness: log.witness, origin: log.origin, logFrom: log.size, cosigners: log.cosigners, cosignerThreshold: log.cosignerThreshold };
-      const auction: AuctionPolicy = { format: POLICY_FORMAT, auctionId: `daily-ledger-banner-${Date.now()}-${id}`, ...terms, minBid: SLOT.minBid, maxBid: SLOT.maxBid, rule: "highest-bid", tieBreak: "release-round-signature" };
+      // Version 4 with no recipients: bids open to everyone at release, as before, and the policy names the term sheet.
+      const auction: SealedAuctionPolicy = { format: AUCTION_POLICY_FORMAT, auctionId: `daily-ledger-banner-${Date.now()}-${id}`, unit: "GBP", ...terms, minBid: SLOT.minBid, maxBid: SLOT.maxBid, rule: "highest-bid", recipients: [], tieBreak: "release-round-signature", termSheet: SLOT_SHEET_HASH };
       const forecast: StatementPolicy = { format: STATEMENT_POLICY_FORMAT, topic: `What will ${auction.auctionId} sell for, and why?`, ...terms };
       const auctionHash = await this.log.registerPolicy(auction);
       const forecastHash = await this.log.registerPolicy(forecast);
@@ -237,7 +253,7 @@ export class Room {
 
   async view(): Promise<Record<string, unknown>> {
     const log = await this.log.terms();
-    const base = { mode: this.options.mode, beacon: this.beacon, slot: SLOT, serverTime: Date.now(), ...(log.ownCosigner ? { ownCosigner: log.ownCosigner } : {}) };
+    const base = { mode: this.options.mode, beacon: this.beacon, slot: SLOT, terms: { sheet: SLOT_SHEET, sheetHash: SLOT_SHEET_HASH }, serverTime: Date.now(), ...(log.ownCosigner ? { ownCosigner: log.ownCosigner } : {}) };
     const run = this.state.run;
     if (!run) return { ...base, run: null };
     const phase = await this.log.phase(run.auctionHash);

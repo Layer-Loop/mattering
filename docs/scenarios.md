@@ -18,6 +18,8 @@ A £250,000 invoice due in 90 days, from an invented supplier, Harrow Supplies L
 
 ## What happens, and what is staged
 
+Each listing shows its term sheet ([protocol §10.2](protocol.md)), built from the listing's own facts: the flat or the invoice, the deposit or the payment, and what the price covers. The session is created with it, so every offer or quote is signed against those exact terms, and the browser's checks include that the sheet on the page hashes to what the session's policy names.
+
 | Step | What runs |
 | --- | --- |
 | The listing or invoice is put up | The demo, acting as the integrator, creates a client-sealed session under `organiser` confidentiality through the API, with an age key it makes and keeps for the agent or desk |

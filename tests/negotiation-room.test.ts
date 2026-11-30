@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { MANDATE_FORMAT_V2, generateKeyPair, type BeaconInfo, type Mandate, type MandateOpening, type Side } from "@mattering/core";
 import { verifyNegotiation, verifyNegotiationStep, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
-import { scriptedOffer } from "../apps/showcase/src/negotiation-room.ts";
+import { INVOICE_SHEET, INVOICE_SHEET_HASH, scriptedOffer } from "../apps/showcase/src/negotiation-room.ts";
 import { startShowcase } from "../apps/showcase/src/server.ts";
 import { checkDemo } from "./check-demo.ts";
 
@@ -55,6 +55,8 @@ async function negotiate(rogue: boolean) {
     }
     const disclosures = await Promise.all(state.run!.steps.map(async (s) => (await get<Disclosure>(`/negotiation/disclosure/${s.step}`)).json));
     const results = await Promise.all(disclosures.map((d) => verifyNegotiationStep(d.evidence, withFileKeys(d.fileKeys), verifier, d.openings)));
+    assert.ok(disclosures.every((d) => (d.evidence.policy as { termSheet?: string }).termSheet === INVOICE_SHEET_HASH), "every step's policy names the invoice's term sheet");
+    assert.match(await (await fetch(url + "/demo/negotiation")).text(), /The terms<\/h2><p class="terms-title">Pay invoice INV-2041/, "the page shows the terms it was signed against");
     for (const r of results) assert.equal(r.ok, true, JSON.stringify(r.checks));
     const chain = await verifyNegotiation(disclosures.map((d) => d.evidence), withFileKeys(Object.assign({}, ...disclosures.map((d) => d.fileKeys)) as Record<string, string>), verifier);
     assert.equal(chain.ok, true, chain.problem);
@@ -67,7 +69,7 @@ async function negotiate(rogue: boolean) {
     // The evidence the page lets you download, checked offline by the command line.
     const dir = mkdtempSync(join(tmpdir(), "mattering-demo-"));
     writeFileSync(join(dir, "beacon.json"), JSON.stringify(started.beacon));
-    writeFileSync(join(dir, "evidence.json"), JSON.stringify({ format: "mattering.demo-evidence/1", room: "negotiation", mode: "simulated", beacon: started.beacon, steps: disclosures }));
+    writeFileSync(join(dir, "evidence.json"), JSON.stringify({ format: "mattering.demo-evidence/1", room: "negotiation", mode: "simulated", beacon: started.beacon, termSheet: INVOICE_SHEET, steps: disclosures }));
     const offline = checkDemo(join(dir, "evidence.json"), "--allow-beacon", join(dir, "beacon.json"));
     return { results, chain, openings: disclosures[0]!.openings, offline };
   } finally {
@@ -79,6 +81,7 @@ test("negotiation room: three sealed steps, a deal within both mandates, checked
   const { results, chain, openings, offline } = await negotiate(false);
   assert.equal(offline.status, 0, offline.stdout + offline.stderr);
   assert.match(offline.stdout, /PASS  every offer within its mandate/);
+  assert.match(offline.stdout, /PASS  every offer was made for the term sheet in the file/);
   assert.match(offline.stdout, /deal in round 3 at £/);
   assert.equal(results.length, 3);
   assert.deepEqual(results.slice(0, 2).map((r) => r.outcome?.deal), [false, false]);

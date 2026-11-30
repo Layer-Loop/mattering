@@ -5,7 +5,16 @@
  * the scenarios' script (`web/scenarios/`), which seals the visitor's offer in
  * their own browser with the SDK and checks the result there.
  */
+import { termSheetHash } from "@mattering/core";
 import { GITHUB, head, siteFooter, siteHeader, type PageOptions } from "./pages.ts";
+import { scenarioSheet } from "./scenario.ts";
+import { termSheetHtml } from "./term-sheet-html.ts";
+
+/** A scenario's term sheet, as the page shows it: the same sheet its sessions are created with. */
+const termsBlock = (name: "rental" | "funding", what: string): string => {
+  const sheet = scenarioSheet(name);
+  return `<section class="terms-sheet in-listing" aria-label="The terms">${termSheetHtml(sheet, termSheetHash(sheet), what)}</section>`;
+};
 
 export type ScenarioPageName = "rental" | "funding";
 
@@ -73,6 +82,7 @@ export function rentalPage(o: PageOptions): string {
 <section class="block"><h2>Key features</h2><ul class="features">
 <li>Second-floor flat in a red-brick mansion block</li><li>Open-plan living room and kitchen with dishwasher and washer-dryer</li><li>Two double bedrooms, the main with fitted wardrobes</li><li>Gas central heating and double-glazed sash windows</li><li>Six minutes' walk to Hackney Central station</li><li>Bike store and communal garden</li></ul></section>
 <section class="block"><h2>Description</h2><p>A bright two-bedroom flat on a quiet, tree-lined street, close to London Fields and Mare Street. The open-plan living space faces south over the garden; both bedrooms are doubles. Available from 1 February 2027 on a 12-month assured periodic tenancy.</p></section>
+${termsBlock("rental", "every offer")}
 <section class="block"><h2>How offers work for this flat</h2><ol class="how-offers">
 <li><strong>The advertised rent is the ceiling.</strong> In England the Renters' Rights Act 2025 stops landlords and agents accepting offers above the advertised rent, so offers here run from £2,100 to £2,400 a month, and no higher.</li>
 <li><strong>Every offer is sealed</strong> on the applicant's own device until the offers round closes. Then a public clock, drand, opens them all at once: not even the agent can read one early.</li>
@@ -104,6 +114,7 @@ export function fundingPage(o: PageOptions): string {
 <section class="block invoice"><h2>The invoice</h2><dl class="facts wide">
 <div><dt>Face value</dt><dd>£250,000.00</dd></div><div><dt>Issued</dt><dd>27 Nov 2026</dd></div><div><dt>Due</dt><dd>25 Feb 2027 (90 days)</dd></div>
 <div><dt>Supplier</dt><dd>Harrow Supplies Ltd, industrial fasteners</dd></div><div><dt>Debtor</dt><dd>Corvane Retail plc</dd></div><div><dt>Goods</dt><dd>Delivered and accepted 20 Nov 2026</dd></div></dl></section>
+${termsBlock("funding", "every quote")}
 <section class="block"><h2>How this auction works</h2><ol class="how-offers">
 <li><strong>Funders quote a discount</strong> in basis points of the face value: 700 bps means paying £232,500 today for the £250,000 due in 90 days.</li>
 <li><strong>Every quote is sealed</strong> to the desk on the funder's own machine until the auction closes. Then a public clock, drand, releases them all at once: not even the desk can read one early.</li>

@@ -22,6 +22,8 @@ Then open http://127.0.0.1:8790/demo, the way into both demonstrations, or go st
 
 ## What happens on the page
 
+Above the conversation, the page shows the slot's term sheet ([protocol §10.2](protocol.md)): what is sold, for how long, what the price covers. Since 1 December 2026 the auction's policy is version 4, with bids opening to everyone at release as before, and it names the sheet's hash, so every bid is signed against those exact terms. The browser's checks include that the sheet on the page hashes to what the policy names, and the downloadable evidence carries the sheet, which `mattering check-demo` checks too.
+
 1. **Start the auction.** Three agents decide what to bid and seal their bids, one after another. Each also seals a sentence explaining its bid.
 2. **Place your own bid.** It is sealed in the browser before it is sent, so the server never sees the amount.
 3. **Bidding closes.** The auctioneer signs the list of bids and a cosigner countersigns it, while nobody can read it.

@@ -16,6 +16,7 @@ import {
   deadlineRound,
   generateKeyPair,
   issueMandate,
+  termSheetHash,
   type BeaconInfo,
   type BeaconSource,
   type Mandate,
@@ -23,6 +24,7 @@ import {
   type NegotiationPolicy,
   type OrganisationCheck,
   type Side,
+  type TermSheet,
 } from "@mattering/core";
 import { asParty, discloseStep, negotiationPolicyHash, prepareOffer, verifyNegotiationStep, type StepInputs, type StepOutcome } from "@mattering/core/negotiation";
 import { generateRecipientKeys, openAs } from "@mattering/core/recipients";
@@ -37,6 +39,17 @@ export const INVOICE = {
   minPrice: 9_000,
   maxPrice: 10_000,
 } as const;
+
+/** The deal's terms, fixed before the first step: every offer is signed against their hash. */
+export const INVOICE_SHEET: TermSheet = {
+  format: "mattering.term-sheet/1",
+  title: INVOICE.item,
+  specification: "Invoice INV-2041 from Bolt Ltd to Acme Treasury Ltd: £10,000, due 60 days from today.",
+  payment: "Acme pays the agreed amount to Bolt today, by bank transfer, in full settlement of INV-2041.",
+  priceCovers: "The amount paid today, in whole pounds. It settles the whole £10,000 invoice.",
+  other: [{ label: "If there is no deal", text: "The invoice stands: Acme pays the full £10,000 when it is due." }],
+};
+export const INVOICE_SHEET_HASH = termSheetHash(INVOICE_SHEET);
 
 export const FIRMS = {
   buyer: { organisation: "Acme Treasury Ltd", agent: "Acme's treasury agent", role: "Pays the invoice early, if the price is right" },
@@ -226,6 +239,7 @@ export class NegotiationRoom {
       buyer: party("buyer"),
       seller: party("seller"),
       rule: "midpoint-if-crossed",
+      termSheet: INVOICE_SHEET_HASH,
       beacon: this.beacon,
       closeRound,
       releaseRound,
@@ -369,7 +383,7 @@ export class NegotiationRoom {
     const log = await this.options.log.terms();
     // Who will choose the offers, said before anything starts: a model by name, or the scripts.
     const decider = this.options.decide ? (this.options.decideLabel ?? "a language model") : null;
-    const base = { mode: this.options.mode, beacon: this.beacon, invoice: INVOICE, firms: this.firms(), decider, serverTime: Date.now(), ...(log.ownCosigner ? { ownCosigner: log.ownCosigner } : {}) };
+    const base = { mode: this.options.mode, beacon: this.beacon, invoice: INVOICE, terms: { sheet: INVOICE_SHEET, sheetHash: INVOICE_SHEET_HASH }, firms: this.firms(), decider, serverTime: Date.now(), ...(log.ownCosigner ? { ownCosigner: log.ownCosigner } : {}) };
     const run = this.state.run;
     if (!run) return { ...base, run: null };
     const steps = [];

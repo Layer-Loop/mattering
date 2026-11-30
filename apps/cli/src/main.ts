@@ -20,6 +20,7 @@ import {
   verifyAuction,
   verifyEnvelope,
   verifyOpen,
+  termSheetProblem,
   verifyStatements,
   type AuctionInputs,
   type BeaconInfo,
@@ -140,11 +141,19 @@ const pounds = (n: number): string => "£" + n.toLocaleString("en-GB");
  */
 async function checkDemo(path: string | undefined, policy: VerifierPolicy): Promise<boolean> {
   if (!path) fail("check-demo needs the evidence file");
-  const file = readJson(path) as { format?: unknown; room?: unknown; auction?: AuctionInputs; statements?: StatementInputs; steps?: { evidence: StepInputs; fileKeys: Record<string, string>; openings: Record<Side, MandateOpening> }[] };
+  const file = readJson(path) as { format?: unknown; room?: unknown; termSheet?: unknown; auction?: AuctionInputs; statements?: StatementInputs; steps?: { evidence: StepInputs; fileKeys: Record<string, string>; openings: Record<Side, MandateOpening> }[] };
   if (file.format !== "mattering.demo-evidence/1") fail(`${path}: not demo evidence (mattering.demo-evidence/1)`);
+  /** With a term sheet in the file: every policy must name its hash. */
+  const terms = (policies: { termSheet?: string }[]): boolean => {
+    if (file.termSheet === undefined) return true;
+    const problem = policies.map((p) => termSheetProblem(p, file.termSheet)).find(Boolean);
+    process.stdout.write(`${problem ? "FAIL" : "PASS"}  every ${file.room === "auction" ? "bid" : "offer"} was made for the term sheet in the file${problem ? `  (${problem})` : ""}\n`);
+    return !problem;
+  };
   if (file.room === "auction" && file.auction) {
     const result = await verifyAuction(file.auction, policy);
     let ok = printChecks("", result.checks);
+    ok = terms([file.auction.policy as { termSheet?: string }]) && ok;
     for (const bid of result.bids) process.stdout.write(`bid   ${bid.submitter.slice(0, 16)}…  ${bid.amount !== undefined ? pounds(bid.amount) : "-"}  ${bid.status}${bid.reason ? ` (${bid.reason})` : ""}\n`);
     if (file.statements) {
       const statements = await verifyStatements(file.statements, policy);
@@ -165,6 +174,7 @@ async function checkDemo(path: string | undefined, policy: VerifierPolicy): Prom
       }
     }
     process.stdout.write(`${within ? "PASS" : "FAIL"}  every offer within its mandate\n`);
+    ok = terms(file.steps.map((s) => s.evidence.policy as { termSheet?: string })) && ok;
     const keys = Object.assign({}, ...file.steps.map((s) => s.fileKeys)) as Record<string, string>;
     const chain = await verifyNegotiation(file.steps.map((s) => s.evidence), withFileKeys(keys), policy);
     process.stdout.write(`${chain.ok ? "PASS" : "FAIL"}  the rounds form one negotiation${chain.problem ? `  (${chain.problem})` : ""}\n`);

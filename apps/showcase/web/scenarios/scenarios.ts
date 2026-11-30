@@ -5,7 +5,7 @@
  * Once the round opens, this script works the result out again from the
  * evidence, including how a tie was drawn, rather than taking the page's word.
  */
-import { QUICKNET, generateKeyPair, hashLabelled, verifyAuction, type AuctionInputs, type BeaconInfo } from "@mattering/core";
+import { QUICKNET, generateKeyPair, hashLabelled, termSheetProblem, verifyAuction, type AuctionInputs, type BeaconInfo } from "@mattering/core";
 import { bidOpenerWithFileKeys } from "@mattering/core/recipients";
 import { Mattering, MatteringApiError, type Participant, type ParticipantSecrets } from "@mattering/client";
 
@@ -75,7 +75,7 @@ interface Run {
   name: Name;
   sessionId: string;
   invitation: string;
-  terms: { minBid: number; maxBid: number; rule: string; reserve?: number; unit: string };
+  terms: { minBid: number; maxBid: number; rule: string; reserve?: number; unit: string; sheet?: unknown };
   phase: string;
   round: { round: number; closesAt: string; opensAt: string; releaseRound: number; bids: number } | null;
   others: { label: string; sealed: boolean; publicKey: string }[];
@@ -142,7 +142,7 @@ const again = (): string => `<button class="primary" type="button" data-action="
 function renderIdle(): void {
   if (panel.dataset.idle === "1") return;
   panel.dataset.idle = "1";
-  panel.innerHTML = `<p class="offer-intro">${NAME === "rental" ? "Offers for this flat are taken in one sealed round. Open it, and you and four other applicants (simulated by this demonstration) each make one offer, up to the advertised rent." : "Open the auction, and your fund and three other funders (simulated by this demonstration) each quote one discount. The lowest within the reserve funds the invoice."}</p><button class="primary" type="button" data-action="start">${S.start}</button>${error ? `<p class="error">${esc(error)}</p>` : '<p class="hint">About a minute. Your ${S.offer} is sealed in this browser.</p>'}`;
+  panel.innerHTML = `<p class="offer-intro">${NAME === "rental" ? "Offers for this flat are taken in one sealed round. Open it, and you and four other applicants (simulated by this demonstration) each make one offer, up to the advertised rent." : "Open the auction, and your fund and three other funders (simulated by this demonstration) each quote one discount. The lowest within the reserve funds the invoice."}</p><button class="primary" type="button" data-action="start">${S.start}</button>${error ? `<p class="error">${esc(error)}</p>` : `<p class="hint">About a minute. Your ${S.offer} is sealed in this browser.</p>`}`;
 }
 
 function renderResult(run: Run): void {
@@ -172,8 +172,11 @@ async function check(run: Run): Promise<void> {
   const result = await verifyAuction(inputs, verifier, bidOpenerWithFileKeys(run.evidence!.fileKeys ?? {}));
   const mine = me ? generateKeyPair(me.secrets().signingKey!).publicKey : "";
   const who = (key: string) => (key === mine ? S.you : (run.others.find((x) => x.publicKey === key)?.label ?? "Someone"));
-  const passed = result.checks.filter((c) => c.ok).length;
-  const agrees = result.ok && (result.winner?.amount ?? null) === (run.outcome!.winner?.amount ?? null) && (!result.winner || who(result.winner.submitter) === run.outcome!.winner!.label);
+  // The terms on the page, hashed here: the policy every offer was signed against must name them.
+  const termsProblem = run.terms.sheet === undefined ? undefined : termSheetProblem(inputs.policy as { termSheet?: string }, run.terms.sheet);
+  const checks = [...result.checks, ...(run.terms.sheet === undefined ? [] : [{ ok: !termsProblem, name: termsProblem ? `the terms: ${termsProblem}` : `every ${S.offer} was made for the terms on this page` }])];
+  const passed = checks.filter((c) => c.ok).length;
+  const agrees = !termsProblem && result.ok && (result.winner?.amount ?? null) === (run.outcome!.winner?.amount ?? null) && (!result.winner || who(result.winner.submitter) === run.outcome!.winner!.label);
   let draw = "";
   if (result.winner) {
     const tied = result.bids.filter((b) => b.status === "valid" && b.amount === result.winner!.amount);
@@ -184,7 +187,7 @@ async function check(run: Run): Promise<void> {
       draw = `<div class="draw"><strong>${tied.length} ${NAME === "rental" ? "applicants" : "funders"} tied at ${S.money(result.winner.amount)}.</strong> The draw used the public clock's signature for round ${inputs.release.round}, which nobody could know before the offers were sealed. Each tied ${S.offer} got a number from that signature, and the lowest won:<br>${drawn.map((d, i) => `${i === 0 ? "<strong>" : ""}${esc(d.label)}: ${d.key.slice(0, 10)}…${i === 0 ? " wins</strong>" : ""}`).join("<br>")}</div>`;
     }
   }
-  const html = `${draw}<p class="${agrees ? "checked" : "error"}">${agrees ? `Checked in your browser: all ${passed} checks passed, and the evidence gives the same result.` : "Your browser could not confirm this result from the evidence."}</p><details><summary class="hint">Show the checks</summary><ul class="checks">${result.checks.map((c) => `<li>${c.ok ? "Passed" : "Failed"}: ${esc(c.name)}</li>`).join("")}</ul></details>`;
+  const html = `${draw}<p class="${agrees ? "checked" : "error"}">${agrees ? `Checked in your browser: all ${passed} checks passed, and the evidence gives the same result.` : "Your browser could not confirm this result from the evidence."}</p><details><summary class="hint">Show the checks</summary><ul class="checks">${checks.map((c) => `<li>${c.ok ? "Passed" : "Failed"}: ${esc(c.name)}</li>`).join("")}</ul></details>`;
   checked = { runId: run.id, html };
   const el = document.getElementById("checked");
   if (el) el.innerHTML = html;
