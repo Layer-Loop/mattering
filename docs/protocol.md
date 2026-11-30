@@ -346,6 +346,31 @@ Everything else is as in version 1, and version 1 mandates remain valid; they ar
 
 What it gives: at the time of the check, whoever controlled the domain's website or DNS authorised the key that signed the mandate. What it does not give: that the check would still pass later, or did earlier (keys can be withdrawn; a verifier who checks after the fact sees today's file, not the one at the deal, so the platform records each check with its time); that the domain belongs to the company the name suggests (a domain is only as good as its registration); protection from someone who controls the domain's web host or DNS, or the DNS resolver asked; or anything about the organisation's `organisationName` or the file's `name`, which are the organisation's own words.
 
+### 10.2 Term sheets
+
+A term sheet fixes what is being sold before the first round, so a deal cannot be agreed for one thing and then be said to have been for another (the "deal-scope shift" agent-to-agent benchmarks report). It is a JSON object, read strictly (unknown fields are refused, since they would change the hash unseen):
+
+```json
+{
+  "format": "mattering.term-sheet/1",
+  "title": "500 galvanised steel brackets, type B-112",
+  "product": { "name": "Steel bracket B-112", "identifier": "SKU 88-112-G" },
+  "quantity": { "amount": 500, "unit": "units" },
+  "specification": "…", "delivery": "…", "payment": "…",
+  "priceCovers": "Price per unit, delivery included, VAT excluded.",
+  "other": [{ "label": "Warranty", "text": "…" }],
+  "attachments": [{ "name": "Drawing B-112 rev C.pdf", "sha256": "<64 hex>", "bytes": 48213, "mediaType": "application/pdf" }]
+}
+```
+
+Only `format` and `title` are required. `title` is a line of at most 200 characters, and is the session's item. `quantity.amount` is a whole number of at least 1. Text fields are at most 4000 characters; there are at most 20 `other` terms, each label once, and at most 20 attachments; the whole sheet is at most 32 KiB in canonical form. An attachment is fixed by the plain SHA-256 of its bytes (what `sha256sum` prints) and its size; the document itself travels separately, and anyone holding it can check it.
+
+**Hash.** `termSheetHash` = SHA-256 over the label `mattering/term-sheet/v1`, a zero byte, and the sheet's canonical form (section 2). A sealed auction policy (version 4) and a negotiation policy may carry it as `termSheet`. It is then part of what every bid and offer is signed against, and in a negotiation every step must carry the same one. The policy formats are unchanged otherwise: `termSheet` is an optional field, like `reserve`. A verifier given the sheet checks that it hashes to the policy's `termSheet` (`termSheetProblem`).
+
+**On the platform.** A session created with `terms.sheet` takes its item from the sheet's title, puts the hash in every round's policy, shows the sheet and its hash in its views, and includes the sheet in its evidence. The SDK checks the sheet against its hash when it joins, can refuse unless it is the sheet its owner approved (`expectTermSheet`), pins the hash, and refuses to seal under any round's policy that names other terms. `verify` reports the hash the result is for.
+
+What it gives: every party, and anyone checking afterwards, can tell exactly which terms each offer and bid was made on, and that they did not change between joining and the result. What it does not give: any interpretation of the terms; that what is delivered matches them (Mattering cannot see a delivery; the parties, or a payment that carries the hash, can check against it); or a binding agreement. The record is non-binding, and enforcement stays with the parties, through payment or their own contract.
+
 ## 11. Things this design does not do
 
 - Keep a version 1 envelope secret after its release round. A version 2 envelope stays secret after it only from those who are not its recipients, and only as long as they keep it so.

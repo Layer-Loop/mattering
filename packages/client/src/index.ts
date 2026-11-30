@@ -13,6 +13,9 @@
  *   say otherwise), so a server cannot have bids sealed to a clock it runs;
  * - the policy: it must name this session, this participant's own keys, and
  *   seal bids as the session's confidentiality says;
+ * - the terms: a session's term sheet is checked against its hash on joining
+ *   and pinned, and every round's policy must name that same sheet, so the
+ *   terms cannot change under a participant once it has joined;
  * - the result: `verify` works it out from the log's evidence with
  *   `@mattering/core` and says whether it matches what the server reported.
  *
@@ -25,6 +28,8 @@ import {
   issueMandate,
   prepareBid,
   sameBeacon,
+  termSheetHash,
+  termSheetProblem,
   verifyAuction,
   type AuctionInputs,
   type BeaconInfo,
@@ -34,6 +39,7 @@ import {
   type NegotiationPolicy,
   type SealedAuctionPolicy,
   type Side,
+  type TermSheet,
   type VerifierPolicy,
 } from "@mattering/core";
 import { discloseStep, prepareOffer, verifyNegotiation, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
@@ -121,6 +127,8 @@ export interface EvidenceBundle {
   mechanism: SessionView["mechanism"];
   rounds: unknown[];
   fileKeys?: Record<string, string>;
+  /** The session's term sheet, if it has one: every round's policy names its hash. */
+  termSheet?: TermSheet;
 }
 
 export interface Verification {
@@ -132,6 +140,8 @@ export interface Verification {
   matchesReported?: boolean;
   /** Why it is not ok, in a line. */
   problem?: string;
+  /** The hash of the term sheet every round was for, if the session had one: what the result is a result for. */
+  termSheet?: string;
 }
 
 /** What to keep to pick a participant's session up again. Secret: it can bid in the participant's name. */
@@ -144,6 +154,8 @@ export interface ParticipantSecrets {
   identity?: string;
   recipient?: string;
   opening?: MandateOpening;
+  /** The hash of the term sheet this participant joined on, if the session has one. Every round's policy must name it. */
+  termSheet?: string;
 }
 
 /** What to keep to pick an organiser's session up again: its age identity, if the bids are sealed to it. */
@@ -169,6 +181,30 @@ export interface JoinOptions {
   organisation?: { keys: KeyPair; name: string; domain?: string; expires?: number };
   /** Client-sealed negotiations: a mandate already issued for `signingKey`, and its opening. */
   mandate?: { mandate: Mandate; opening: MandateOpening; signingKey: string };
+  /**
+   * The hash of the term sheet this participant's owner approved
+   * (`termSheetHash`). Joining is refused unless the session's term sheet is
+   * that one. Without it, the session's sheet (if any) is checked against its
+   * own hash and pinned.
+   */
+  expectTermSheet?: string;
+}
+
+/** The session's term sheet, checked against the hash the session states, or a refusal. */
+function sheetOf(view: SessionView): string | undefined {
+  const terms = view.terms as { sheet?: TermSheet; sheetHash?: string };
+  if (terms.sheet === undefined) {
+    if (terms.sheetHash !== undefined) throw new MatteringApiError("untrusted-terms", "the session names a term sheet but does not show it", 0);
+    return undefined;
+  }
+  let hash: string;
+  try {
+    hash = termSheetHash(terms.sheet);
+  } catch (error) {
+    throw new MatteringApiError("untrusted-terms", `the session's term sheet is malformed: ${(error as Error).message}`, 0);
+  }
+  if (terms.sheetHash !== hash) throw new MatteringApiError("untrusted-terms", "the session's term sheet does not match the hash it states", 0);
+  return hash;
 }
 
 const ID = /^(?:tok|inv)_([0-9a-f]{24})_[0-9a-f]{32}$/;
@@ -270,7 +306,12 @@ export class Mattering {
     const before = await this.request<SessionView>("GET", `/sessions/${sessionId}`);
     const negotiation = before.mechanism !== "sealed-bid-auction";
     const body: Record<string, unknown> = { invitation };
-    const secrets: Omit<ParticipantSecrets, "token" | "role"> = { kind: "participant", sessionId };
+    // The terms are checked and pinned before anything else: a participant joins on these terms and no others.
+    const sheet = sheetOf(before);
+    if (options.expectTermSheet !== undefined && options.expectTermSheet !== sheet) {
+      throw new MatteringApiError("untrusted-terms", sheet ? "the session's term sheet is not the one expected" : "the session has no term sheet, and one was expected", 0);
+    }
+    const secrets: Omit<ParticipantSecrets, "token" | "role"> = { kind: "participant", sessionId, ...(sheet ? { termSheet: sheet } : {}) };
     if (before.sealing === "server") {
       if (negotiation) {
         if (options.limit === undefined) throw new MatteringApiError("invalid", "a server-sealed negotiation needs this side's limit: join(invitation, { limit })", 400);
@@ -325,6 +366,12 @@ export class Mattering {
    */
   async verify(bundle: EvidenceBundle, reported?: Record<string, unknown> | null, identity?: string): Promise<Verification> {
     if (bundle.rounds.length === 0) return { ok: false, problem: "no rounds in the evidence" };
+    // Every round was for the term sheet the evidence shows, or none was.
+    for (const round of bundle.rounds as { policy: { termSheet?: string } }[]) {
+      const problem = termSheetProblem(round.policy, bundle.termSheet);
+      if (problem) return { ok: false, problem: `terms: ${problem}` };
+    }
+    const terms = bundle.termSheet ? { termSheet: termSheetHash(bundle.termSheet) } : {};
     if (bundle.mechanism === "sealed-bid-auction") {
       const inputs = bundle.rounds[0] as AuctionInputs;
       const opener = bundle.fileKeys ? bidOpenerWithFileKeys(bundle.fileKeys) : identity ? bidOpenerAs(identity) : undefined;
@@ -332,7 +379,7 @@ export class Mattering {
       if (!result.ok) return { ok: false, problem: result.checks.find((c) => !c.ok)?.name ?? "the evidence does not check out" };
       const outcome = { winner: result.winner ? { submitter: result.winner.submitter, amount: result.winner.amount } : null, ...(result.reserveMet !== undefined ? { reserveMet: result.reserveMet } : {}) };
       const said = reported as { winner?: { amount: number } | null; reserveMet?: boolean } | null | undefined;
-      return { ok: true, outcome, ...(said ? { matchesReported: (said.winner?.amount ?? null) === (outcome.winner?.amount ?? null) && said.reserveMet === outcome.reserveMet } : {}) };
+      return { ok: true, outcome, ...terms, ...(said ? { matchesReported: (said.winner?.amount ?? null) === (outcome.winner?.amount ?? null) && said.reserveMet === outcome.reserveMet } : {}) };
     }
     if (!bundle.fileKeys) return { ok: false, problem: "no file keys: only the parties, or those they disclose to, can open the offers" };
     const result = await verifyNegotiation(bundle.rounds as StepInputs[], withFileKeys(bundle.fileKeys), this.verifier);
@@ -340,7 +387,7 @@ export class Mattering {
     const o = result.outcome;
     const outcome = o.deal ? { deal: true, price: o.price, round: o.step } : { deal: false, round: o.step, reason: o.reason };
     const said = reported as { deal?: boolean; price?: number; round?: number } | null | undefined;
-    return { ok: true, outcome, ...(said ? { matchesReported: said.deal === outcome.deal && said.round === outcome.round && (said.price ?? null) === (outcome.price ?? null) } : {}) };
+    return { ok: true, outcome, ...terms, ...(said ? { matchesReported: said.deal === outcome.deal && said.round === outcome.round && (said.price ?? null) === (outcome.price ?? null) } : {}) };
   }
 
   /** @internal Wait until `done` gives a value, looking every `pollMs`. */
@@ -401,6 +448,7 @@ export class Participant {
     const { policy } = (await this.get("/round")) as { policy: SealedAuctionPolicy | NegotiationPolicy };
     const accepted = this.mattering.verifier.acceptedBeacons;
     if (!accepted.some((b) => sameBeacon(b, policy.beacon))) throw new MatteringApiError("untrusted-policy", "the round's policy seals to a beacon this client does not accept", 0);
+    if (policy.termSheet !== this.saved.termSheet) throw new MatteringApiError("untrusted-policy", "the round's policy names other terms than the ones this participant joined on", 0);
     if ("auctionId" in policy) {
       if (policy.auctionId !== this.sessionId) throw new MatteringApiError("untrusted-policy", "the round's policy is for another auction", 0);
       if ((view.confidentiality === "public") !== (policy.recipients.length === 0)) throw new MatteringApiError("untrusted-policy", `the session says ${view.confidentiality} but the policy ${policy.recipients.length ? "seals the bids to named recipients" : "opens the bids to everyone"}`, 0);

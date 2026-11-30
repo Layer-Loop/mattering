@@ -228,7 +228,7 @@ export async function verifyNegotiation(steps: readonly StepInputs[], opener: Of
   const results: StepResult[] = [];
   const fail = (problem: string): NegotiationResult => ({ ok: false, steps: results, problem });
   if (steps.length === 0) return fail("no steps supplied");
-  const same = ["negotiationId", "item", "unit", "minPrice", "maxPrice", "rule", "witness", "origin"] as const;
+  const same = ["negotiationId", "item", "unit", "minPrice", "maxPrice", "rule", "witness", "origin", "termSheet"] as const;
   let previousHash = "";
   for (const [i, inputs] of steps.entries()) {
     const policy = inputs.policy;

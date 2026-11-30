@@ -4,7 +4,7 @@
  * public artifacts alone. See docs/protocol.md section 7.
  */
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import type { BeaconInfo, Release } from "./beacon.ts";
+import { isLowerHex, type BeaconInfo, type Release } from "./beacon.ts";
 import { canonicalBytes, hashCanonical, hashLabelled } from "./canonical.ts";
 import { commit, opensTo, randomBlinding } from "./commitment.ts";
 import { assertRecipients, envelopeId, isRecipientEnvelope, type Context, type Envelope } from "./envelope.ts";
@@ -49,6 +49,8 @@ export interface SealedAuctionPolicy extends PolicyTerms {
   /** Age X25519 recipients every bid is sealed to, sorted. Empty: bids open to everyone at the release round. */
   recipients: string[];
   tieBreak: "release-round-signature";
+  /** Optional: the hash of the auction's term sheet (`termSheetHash`), so every bid is signed against those exact terms. */
+  termSheet?: string;
 }
 
 /** Either version of an auction policy. */
@@ -71,9 +73,10 @@ export function assertPolicy(policy: AnyAuctionPolicy): void {
 }
 
 function assertSealedAuctionPolicy(policy: SealedAuctionPolicy): void {
-  const keys = Object.keys(policy).filter((k) => k !== "reserve").sort().join(",");
+  const keys = Object.keys(policy).filter((k) => k !== "reserve" && k !== "termSheet").sort().join(",");
   if (keys !== V4_KEYS) throw new MatteringError("MALFORMED", `policy: unexpected fields (${Object.keys(policy).sort().join(",")})`);
   if (typeof policy.auctionId !== "string" || policy.auctionId === "") throw new MatteringError("MALFORMED", "policy.auctionId");
+  if ("termSheet" in policy && !isLowerHex(policy.termSheet, 32)) throw new MatteringError("MALFORMED", "policy.termSheet: want a term sheet hash");
   if (typeof policy.unit !== "string" || policy.unit === "" || policy.unit.length > 32) throw new MatteringError("MALFORMED", "policy.unit");
   assertTerms(policy);
   if (!Number.isSafeInteger(policy.minBid) || !Number.isSafeInteger(policy.maxBid) || policy.minBid < 0 || policy.maxBid < policy.minBid) throw new MatteringError("MALFORMED", "policy: bid range");

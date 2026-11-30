@@ -5,10 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { MatteringError, checkOrganisation, closeTime, generateKeyPair, scheduleClock, type BeaconInfo, type OrganisationCheck } from "@mattering/core";
+import { MatteringError, checkOrganisation, closeTime, generateKeyPair, scheduleClock, termSheetHash, type BeaconInfo, type OrganisationCheck, type TermSheet } from "@mattering/core";
 import { TestBeacon, WallTestClock } from "@mattering/core/testing";
 import { memoryStore } from "@mattering/witness";
-import { Mattering, MatteringApiError, type Participant } from "@mattering/client";
+import { Mattering, MatteringApiError, type EvidenceBundle, type Participant } from "@mattering/client";
 import { LocalLogHost } from "../apps/showcase/src/log-host.ts";
 import { localPlatform } from "../apps/platform/src/api.ts";
 
@@ -186,4 +186,37 @@ test("client: a firm that names its domain is verified on joining, the other sid
   const unchecked = await platform();
   const s2 = await unchecked.client(KEY).sessions.create({ mechanism: "negotiation", terms: { item: "x", unit: "GBP", minPrice: 1, maxPrice: 200_000, rounds: 1 }, invitations: [{ role: "buyer" }, { role: "seller" }] });
   await assert.rejects(unchecked.client().join(s2.invitations.find((i) => i.role === "seller")!.code!, { limit: 100_000, organisation: { keys: harrow, name: "Harrow Supplies", domain: "harrowsupplies.example", expires } }), (e: unknown) => e instanceof MatteringApiError && e.code === "unsupported");
+});
+
+test("client: an auction for a term sheet; bidders join on those terms, every bid is signed against them, and a participant refuses a round for other terms", async () => {
+  const w = await platform();
+  const desk = w.client(KEY);
+  const sheet: TermSheet = { format: "mattering.term-sheet/1", title: "500 galvanised steel brackets, type B-112", quantity: { amount: 500, unit: "units" }, delivery: "Within 14 days", priceCovers: "Price per unit, delivery included" };
+  const hash = termSheetHash(sheet);
+  await assert.rejects(desk.sessions.create({ mechanism: "sealed-bid-auction", terms: { sheet: { ...sheet, colour: "blue" }, unit: "GBP", minBid: 1, maxBid: 100, rule: "lowest-bid" }, invitations: [{ label: "A" }, { label: "B" }] }), (e: unknown) => e instanceof MatteringApiError && e.code === "invalid" && /terms\.sheet/.test(e.message));
+  await assert.rejects(desk.sessions.create({ mechanism: "sealed-bid-auction", terms: { sheet, item: "Something else", unit: "GBP", minBid: 1, maxBid: 100, rule: "lowest-bid" }, invitations: [{ label: "A" }, { label: "B" }] }), (e: unknown) => e instanceof MatteringApiError && /terms\.item/.test(e.message));
+
+  const session = await desk.sessions.create({ mechanism: "sealed-bid-auction", terms: { sheet, unit: "GBP", minBid: 1, maxBid: 100, rule: "lowest-bid" }, timing: { biddingSeconds: 30 }, invitations: [{ label: "Supplier A" }, { label: "Supplier B" }] });
+  const [a, b] = session.invitations.map((i) => i.code!);
+  // A supplier whose owner approved other terms will not join.
+  await assert.rejects(w.client().join(a!, { expectTermSheet: termSheetHash({ ...sheet, quantity: { amount: 400, unit: "units" } }) }), (e: unknown) => e instanceof MatteringApiError && e.code === "untrusted-terms");
+  const supplierA = await w.client().join(a!, { expectTermSheet: hash });
+  const supplierB = await w.client().join(b!);
+  assert.equal(supplierB.secrets().termSheet, hash, "a participant pins the terms it joined on");
+  await session.open();
+  await supplierA.next();
+  await supplierA.bid(41);
+  // A participant pinned to other terms, as if the terms had changed after it joined, refuses to bid.
+  const moved = w.client().resume({ ...supplierB.secrets(), termSheet: termSheetHash({ ...sheet, delivery: "Within 90 days" }) });
+  await assert.rejects(moved.bid(39), (e: unknown) => e instanceof MatteringApiError && e.code === "untrusted-policy" && /other terms/.test(e.message));
+  await supplierB.bid(44);
+
+  await session.result();
+  const checked = await session.verify();
+  assert.deepEqual([checked.ok, checked.termSheet, (checked.outcome as any).winner.amount], [true, hash, 41], "the result is a result for these terms");
+  // Evidence with another sheet does not check out.
+  const evidence = (await w.client(KEY).request("GET", `/sessions/${session.id}/evidence`, { auth: KEY })) as EvidenceBundle;
+  assert.equal(evidence.termSheet?.title, sheet.title);
+  const swapped = await w.client(KEY).verify({ ...evidence, termSheet: { ...sheet, quantity: { amount: 400, unit: "units" } } }, null, session.secrets().identity);
+  assert.deepEqual([swapped.ok, swapped.problem], [false, "terms: the term sheet is not the one the policy names"]);
 });

@@ -20,6 +20,9 @@ import { fileURLToPath } from "node:url";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
 import {
+  attachmentDigest,
+  termSheetHash,
+  type TermSheet,
   mandateProblem,
   parseOrganisationDocument,
   keysFromTxt,
@@ -341,5 +344,29 @@ async function witnessWorld(name: string) {
     mandate,
     mandateCheckedFor: expectFor,
     expected: { mandateProblem: null, withAnotherDomain: "not signed by the organisation key it names" },
+  });
+}
+
+// --- term sheets: what is being sold, fixed by a hash every policy carries ----------------------------
+{
+  const drawing = "Steel brackets, 40 x 40 x 3 mm, galvanised, per drawing B-112 rev C.\n";
+  const sheet: TermSheet = {
+    format: "mattering.term-sheet/1",
+    title: "500 galvanised steel brackets, type B-112",
+    product: { name: "Steel bracket B-112", identifier: "SKU 88-112-G" },
+    quantity: { amount: 500, unit: "units" },
+    specification: "Galvanised steel, 40 x 40 x 3 mm, to drawing B-112 revision C.",
+    delivery: "Delivered within 14 days of the deal.",
+    payment: "30 days from delivery.",
+    priceCovers: "Price per unit, delivery included, VAT excluded.",
+    other: [{ label: "Warranty", text: "12 months against manufacturing defects." }],
+    attachments: [{ name: "Drawing B-112 rev C.txt", sha256: attachmentDigest(utf8ToBytes(drawing)), bytes: utf8ToBytes(drawing).length, mediaType: "text/plain" }],
+  };
+  write("term-sheet.json", "Term sheets (protocol.md, section 10.2): a term sheet, its canonical form, and its hash, which policies carry as termSheet: SHA-256 over the label mattering/term-sheet/v1, a zero byte, and the canonical form. The attachment is the text below, fixed by the plain SHA-256 of its UTF-8 bytes. Changing the quantity to 400 must give the second hash.", {
+    sheet,
+    canonical: new TextDecoder().decode(canonicalBytes(sheet)),
+    expectedHash: termSheetHash(sheet),
+    attachmentText: drawing,
+    withQuantity400: termSheetHash({ ...sheet, quantity: { amount: 400, unit: "units" } }),
   });
 }

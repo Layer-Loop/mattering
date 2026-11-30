@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
+  attachmentDigest,
+  termSheetHash,
   BLINDING_GENERATOR_HEX,
   COSIGNATURE_ED25519,
   MatteringError,
@@ -202,4 +204,12 @@ test("vectors: a verified organisation's file, DNS records and version 2 mandate
   assert.equal(v.expectedTxtKeys[0], v.mandate.organisation, "DNS publishes the key that signed the mandate");
   assert.equal(mandateProblem(v.mandate, v.mandateCheckedFor) ?? null, v.expected.mandateProblem);
   assert.equal(mandateProblem({ ...v.mandate, domain: "another.example" }, v.mandateCheckedFor), v.expected.withAnotherDomain);
+});
+
+test("vectors: a term sheet's canonical form, hash and attachment read as recorded", () => {
+  const v = load("term-sheet.json");
+  assert.equal(new TextDecoder().decode(canonicalBytes(v.sheet)), v.canonical);
+  assert.equal(termSheetHash(v.sheet), v.expectedHash);
+  assert.equal(attachmentDigest(new TextEncoder().encode(v.attachmentText)), v.sheet.attachments[0].sha256);
+  assert.equal(termSheetHash({ ...v.sheet, quantity: { amount: 400, unit: "units" } }), v.withQuantity400);
 });

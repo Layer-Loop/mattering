@@ -36,8 +36,10 @@ import {
   generateKeyPair,
   isRecipient,
   issueMandate,
+  assertTermSheet,
   mandateProblem,
   prepareBid,
+  termSheetHash,
   verifyAuction,
   type AuctionInputs,
   type AuctionResult,
@@ -51,6 +53,7 @@ import {
   type SealedAuctionPolicy,
   type Side,
   type Submission,
+  type TermSheet,
 } from "@mattering/core";
 import { asParty, discloseStep, prepareOffer, verifyNegotiationStep, withFileKeys, type StepInputs, type StepOutcome } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo } from "@mattering/core/recipients";
@@ -79,7 +82,13 @@ export type SessionPhase = "created" | "open" | "closed" | "released" | "finishe
 /** Who is asking, as the host has established it: the session's integrator, a participant by its token, or anyone. */
 export type Caller = { role: "organiser"; integrator: string } | { role: "participant"; token: string } | { role: "public" };
 
-export interface AuctionTerms {
+/** A term sheet fixed at creation, and its hash, which every round's policy carries. */
+interface SheetTerms {
+  sheet?: TermSheet;
+  sheetHash?: string;
+}
+
+export interface AuctionTerms extends SheetTerms {
   item: string;
   unit: string;
   minBid: number;
@@ -88,7 +97,7 @@ export interface AuctionTerms {
   reserve?: number;
 }
 
-export interface NegotiationTerms {
+export interface NegotiationTerms extends SheetTerms {
   item: string;
   unit: string;
   minPrice: number;
@@ -360,17 +369,32 @@ export class Session {
       if (!["sealed-bid-auction", "negotiation", "limit-match"].includes(mechanism)) refuse("unsupported", 'mechanism: want "sealed-bid-auction", "negotiation" or "limit-match"', 400);
       const auction = mechanism === "sealed-bid-auction";
       const t = (input.terms ?? {}) as Record<string, unknown>;
+      // A term sheet, if given, is fixed now: its title is the item, and its hash goes into every round's policy.
+      let sheetTerms: SheetTerms & { item?: string } = {};
+      if (t.sheet !== undefined) {
+        try {
+          assertTermSheet(t.sheet);
+        } catch (error) {
+          refuse("invalid", `terms.sheet: ${(error as Error).message.replace(/^term sheet: /, "")}`, 400);
+        }
+        const sheet = t.sheet as TermSheet;
+        const item = text(sheet.title, "terms.sheet.title");
+        if (t.item !== undefined && text(t.item, "terms.item") !== item) refuse("invalid", "terms.item: leave it out with a term sheet, or make it the sheet's title", 400);
+        sheetTerms = { item, sheet, sheetHash: termSheetHash(sheet) };
+      }
+      const item = sheetTerms.item ?? text(t.item, "terms.item");
+      const sheet: SheetTerms = sheetTerms.sheet ? { sheet: sheetTerms.sheet, sheetHash: sheetTerms.sheetHash! } : {};
       let terms: AuctionTerms | NegotiationTerms;
       if (auction) {
         const minBid = whole(t.minBid, "terms.minBid", 0, 1e12);
         const maxBid = whole(t.maxBid, "terms.maxBid", minBid, 1e12);
         const rule = t.rule === "lowest-bid" || t.rule === "highest-bid" ? t.rule : refuse("invalid", 'terms.rule: want "highest-bid" or "lowest-bid"', 400);
-        terms = { item: text(t.item, "terms.item"), unit: text(t.unit, "terms.unit"), minBid, maxBid, rule: rule as AuctionTerms["rule"], ...(t.reserve !== undefined ? { reserve: whole(t.reserve, "terms.reserve", minBid, maxBid) } : {}) };
+        terms = { item, unit: text(t.unit, "terms.unit"), minBid, maxBid, rule: rule as AuctionTerms["rule"], ...(t.reserve !== undefined ? { reserve: whole(t.reserve, "terms.reserve", minBid, maxBid) } : {}), ...sheet };
       } else {
         const minPrice = whole(t.minPrice, "terms.minPrice", 0, 1e12);
         const maxPrice = whole(t.maxPrice, "terms.maxPrice", minPrice + 1, 1e12);
         const rounds = mechanism === "limit-match" ? whole(t.rounds, "terms.rounds", 1, 1, 1) : whole(t.rounds, "terms.rounds", 1, SESSION_LIMITS.maxRounds, 3);
-        terms = { item: text(t.item, "terms.item"), unit: text(t.unit, "terms.unit"), minPrice, maxPrice, rounds };
+        terms = { item, unit: text(t.unit, "terms.unit"), minPrice, maxPrice, rounds, ...sheet };
       }
       const timing = (input.timing ?? {}) as Record<string, unknown>;
       const opensAt = instant(timing.opensAt, "timing.opensAt");
@@ -679,14 +703,14 @@ export class Session {
     let policy: SealedAuctionPolicy | NegotiationPolicy;
     if (this.isAuction) {
       const t = this.auctionTerms;
-      policy = { format: AUCTION_POLICY_FORMAT, auctionId: st.id, unit: t.unit, ...common, minBid: t.minBid, maxBid: t.maxBid, rule: t.rule, ...(t.reserve !== undefined ? { reserve: t.reserve } : {}), recipients: st.organiser.recipient ? [st.organiser.recipient] : [], tieBreak: "release-round-signature" };
+      policy = { format: AUCTION_POLICY_FORMAT, auctionId: st.id, unit: t.unit, ...common, minBid: t.minBid, maxBid: t.maxBid, rule: t.rule, ...(t.reserve !== undefined ? { reserve: t.reserve } : {}), recipients: st.organiser.recipient ? [st.organiser.recipient] : [], tieBreak: "release-round-signature", ...(t.sheetHash ? { termSheet: t.sheetHash } : {}) };
     } else {
       const t = this.negotiationTerms;
       const party = (s: Side) => {
         const p = this.sideOf(s)!;
         return { signer: p.publicKey, recipient: p.recipient!, ...(p.mandate ? { mandate: p.mandate } : {}) };
       };
-      policy = { format: NEGOTIATION_POLICY_FORMAT, negotiationId: st.id, step: n, previous: st.rounds.at(-1)?.hash ?? "", item: t.item, unit: t.unit, minPrice: t.minPrice, maxPrice: t.maxPrice, buyer: party("buyer"), seller: party("seller"), rule: "midpoint-if-crossed", ...common };
+      policy = { format: NEGOTIATION_POLICY_FORMAT, negotiationId: st.id, step: n, previous: st.rounds.at(-1)?.hash ?? "", item: t.item, unit: t.unit, minPrice: t.minPrice, maxPrice: t.maxPrice, buyer: party("buyer"), seller: party("seller"), rule: "midpoint-if-crossed", ...common, ...(t.sheetHash ? { termSheet: t.sheetHash } : {}) };
     }
     const hash = await this.options.log.registerPolicy(policy);
     const round: Round = { n, policy, hash, closeAt: this.options.timeOfRound(closeRound), releaseAt: this.options.timeOfRound(releaseRound), openedAt: Date.now(), bids: [] };
@@ -918,7 +942,7 @@ export class Session {
     const base = {
       mode: this.options.mode,
       beacon: this.beacon,
-      table: { id: st.id, terms: { item: t.item, unit: t.unit, minPrice: t.minPrice, maxPrice: t.maxPrice, rounds: t.rounds, roundSeconds: st.timing.biddingSeconds }, waiting: !this.quorum(), ended: left ? `${left.label} left the negotiation` : st.phase === "expired" ? "The table expired before both sides joined" : null },
+      table: { id: st.id, terms: { item: t.item, unit: t.unit, minPrice: t.minPrice, maxPrice: t.maxPrice, rounds: t.rounds, roundSeconds: st.timing.biddingSeconds, ...(t.sheet ? { sheet: t.sheet, sheetHash: t.sheetHash } : {}) }, waiting: !this.quorum(), ended: left ? `${left.label} left the negotiation` : st.phase === "expired" ? "The table expired before both sides joined" : null },
       invoice: { item: t.item, unit: t.unit, minPrice: t.minPrice, maxPrice: t.maxPrice },
       firms: { buyer: firm("buyer"), seller: firm("seller") },
       decider: "each firm’s own AI assistant",
@@ -1026,7 +1050,7 @@ export class Session {
     for (const r of st.rounds) rounds.push(await this.options.log.evidence(r.hash));
     // Each verified organisation, by the public key of the participant it stands behind, with when it was checked.
     const organisations = Object.fromEntries(st.participants.filter((p) => p.organisation).map((p) => [p.publicKey, p.organisation!]));
-    return { format: "mattering.session-evidence/1", sessionId: st.id, mechanism: st.mechanism, beacon: this.beacon, rounds, ...(Object.keys(organisations).length ? { organisations } : {}), ...(this.mayReadBids(caller, me) && Object.keys(keys).length ? { fileKeys: keys } : {}) };
+    return { format: "mattering.session-evidence/1", sessionId: st.id, mechanism: st.mechanism, beacon: this.beacon, rounds, ...(st.terms.sheet ? { termSheet: st.terms.sheet } : {}), ...(Object.keys(organisations).length ? { organisations } : {}), ...(this.mayReadBids(caller, me) && Object.keys(keys).length ? { fileKeys: keys } : {}) };
   }
 
   /**
