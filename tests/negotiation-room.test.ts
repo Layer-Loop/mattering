@@ -113,6 +113,7 @@ test("negotiation room: demo firms whose web addresses publish their keys; the m
   try {
     const page = await (await fetch(url + "/demo/negotiation")).text();
     assert.match(page, /data-firms hidden/, "the page has a place to say where the firms publish their keys");
+    assert.deepEqual(((await (await fetch(url + "/demo-info")).json()) as { firms?: unknown }).firms, { buyer: "acme.demo.example", seller: "bolt.demo.example" }, "the page is told the addresses before any room exists");
     type Firms = Record<Side, { organisation: string; domain?: string }>;
     type Shown = { domain: string; verified: boolean; problem?: string };
     const before = (await (await fetch(url + "/negotiation/state")).json()) as { firms: Firms };

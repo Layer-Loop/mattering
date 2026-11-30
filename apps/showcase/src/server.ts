@@ -201,7 +201,7 @@ export async function startShowcase(options: ShowcaseOptions): Promise<{ server:
     "/scenarios.js": ["text/javascript; charset=utf-8", () => scenariosJs],
     "/demo/rental": [html, () => rentalPage(scenarioPages)],
     "/demo/funding": [html, () => fundingPage(scenarioPages)],
-    "/demo-info": ["application/json", () => JSON.stringify({ decider, mode: options.mode })],
+    "/demo-info": ["application/json", () => JSON.stringify({ decider, mode: options.mode, ...(options.demoFirms?.buyer && options.demoFirms.seller ? { firms: { buyer: options.demoFirms.buyer.domain, seller: options.demoFirms.seller.domain } } : {}) })],
   };
 
   const server = createServer((request, response) => {

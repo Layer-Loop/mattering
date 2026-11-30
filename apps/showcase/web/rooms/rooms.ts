@@ -691,11 +691,7 @@ namespace Negotiation {
       }
       // Demo firms whose domains publish their keys: said before the start, and checked by this browser at the end.
       const domains = !json.table && json.firms?.buyer.domain && json.firms.seller.domain ? json.firms : undefined;
-      const firmsLine = document.querySelector<HTMLElement>("#s-intro [data-firms]");
-      if (firmsLine && domains) {
-        firmsLine.textContent = `Each firm publishes its organisation key on its own web address, ${domains.buyer.domain} and ${domains.seller.domain}, and each agent’s mandate names that address. Your browser checks both.`;
-        firmsLine.hidden = false;
-      }
+      if (domains) showFirmAddresses(domains.buyer.domain!, domains.seller.domain!);
       MAX_STEPS = json.run?.maxSteps ?? json.table?.terms.rounds ?? 3;
       if (json.run && json.run.id !== shownRun) {
         shownRun = json.run.id;
@@ -1058,12 +1054,21 @@ document.addEventListener("submit", (event) => {
   draw();
 });
 
-/** Who chooses, and on what clock, before any room exists. */
+/** Where the Negotiation Room's firms publish their organisation keys, said before the start. */
+function showFirmAddresses(buyer: string, seller: string): void {
+  const line = document.querySelector<HTMLElement>("#s-intro [data-firms]");
+  if (!line) return;
+  line.textContent = `Each firm publishes its organisation key on its own web address, ${buyer} and ${seller}, and each agent’s mandate names that address. Your browser checks both.`;
+  line.hidden = false;
+}
+
+/** Who chooses, on what clock, and where the firms publish their keys, before any room exists. */
 async function info(): Promise<void> {
   try {
-    const json = (await (await fetch("/demo-info")).json()) as { decider: string | null; mode?: "live" | "simulated" };
+    const json = (await (await fetch("/demo-info")).json()) as { decider: string | null; mode?: "live" | "simulated"; firms?: { buyer: string; seller: string } };
     decider ??= json.decider;
     if (json.mode) mode = json.mode;
+    if (!AUCTION && !WATCH && json.firms) showFirmAddresses(json.firms.buyer, json.firms.seller);
   } catch {
     // say "a language model" rather than guess a name
   }
