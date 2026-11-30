@@ -95,7 +95,7 @@ try {
   run("npm", ["install", "--silent", "--no-audit", "--no-fund", tarballs.core!, tarballs.client!], trial);
   writeFileSync(
     join(trial, "core.mjs"),
-    `import { seal, open, verifyEnvelope, MatteringError } from "@mattering/core";
+    `import { seal, open, verifyEnvelope, MatteringError, termSheetHash } from "@mattering/core";
 import { TestBeacon } from "@mattering/core/testing";
 import { generateRecipientKeys, sealTo, openAs } from "@mattering/core/recipients";
 import { verifyNegotiationStep } from "@mattering/core/negotiation";
@@ -111,7 +111,9 @@ const me = await generateRecipientKeys();
 const toMe = await sealTo({ payload, round: 7, beacon: beacon.info, recipients: [me.recipient] });
 if (new TextDecoder().decode(await openAs(toMe, beacon.release(7), me.identity, policy)) !== "from the packed package") throw new Error("recipients");
 if (typeof verifyNegotiationStep !== "function" || typeof fetchRelease !== "function") throw new Error("entry points");
-console.log("core: sealed, refused early, opened on time, sealed to a recipient and opened as it");
+const sheet = { format: "mattering.term-sheet/1", title: "500 steel brackets", quantity: { amount: 500, unit: "units" } };
+if (!/^[0-9a-f]{64}$/.test(termSheetHash(sheet)) || termSheetHash(sheet) === termSheetHash({ ...sheet, quantity: { amount: 400, unit: "units" } })) throw new Error("term sheets");
+console.log("core: sealed, refused early, opened on time, sealed to a recipient and opened as it, and hashed a term sheet");
 `,
   );
   console.log(run("node", ["core.mjs"], trial).trim());

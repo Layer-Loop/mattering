@@ -10,7 +10,7 @@
     "./api": "./src/api.ts"
   },
   "dependencies": {
-    "@mattering/core": "0.1.0",
+    "@mattering/core": "0.2.0",
     "@mattering/witness": "0.1.0"
   }
 }

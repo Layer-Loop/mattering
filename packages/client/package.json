@@ -1,13 +1,13 @@
 {
   "name": "@mattering/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@mattering/core": "0.1.0"
+    "@mattering/core": "0.2.0"
   },
   "license": "MIT"
 }

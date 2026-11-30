@@ -203,7 +203,7 @@ Everything needed to seal, open and verify, and to run the whole platform yourse
 
 ## The npm packages
 
-[`@mattering/core`](https://www.npmjs.com/package/@mattering/core) and [`@mattering/client`](https://www.npmjs.com/package/@mattering/client) are on npm, at version 0.1.0:
+[`@mattering/core`](https://www.npmjs.com/package/@mattering/core) and [`@mattering/client`](https://www.npmjs.com/package/@mattering/client) are on npm, at version 0.2.0 ([what changed](CHANGELOG.md)):
 
 ```bash
 npm install @mattering/client

@@ -11,6 +11,6 @@
     "./client": "./src/client.ts"
   },
   "dependencies": {
-    "@mattering/core": "0.1.0"
+    "@mattering/core": "0.2.0"
   }
 }
