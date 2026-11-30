@@ -319,6 +319,33 @@ A negotiation party may carry its mandate in the policy: `buyer: { signer, recip
 
 What this gives: the other side knows who stands behind the agent and cannot learn its limit; the organisation cannot later claim a different limit, because the commitment fixes it; and anyone shown the opening can tell whether a deal was within authority. What it does not give: proof that an offer was within the mandate without revealing the limit. That needs a range proof (research question 9), which the commitment's generators were chosen to allow later. Nor does it show that the organisation key belongs to the organisation named.
 
+### 10.1 Verified organisations
+
+A mandate says which organisation key signed it. A **verified organisation** ties that key to a domain the organisation controls, so a counterparty sees "harrowsupplies.example" rather than a name anyone could type.
+
+**Mandate version 2** adds the domain, inside the signature (label `mattering/mandate/v2`):
+
+```text
+{ format: "mattering.mandate/2", organisation, organisationName, domain, agent, side, unit, limit, expires, signature }
+```
+
+Everything else is as in version 1, and version 1 mandates remain valid; they are simply not tied to a domain. `domain` is a lowercase host name of at least two labels, letters, digits and hyphens only (international names in their `xn--` form), at most 253 characters, and not an IP address.
+
+**Publishing the key.** The organisation publishes its organisation keys in either or both of two places:
+
+- **A well-known file** at `https://<domain>/.well-known/mattering.json`, served over HTTPS from exactly that host, without redirects, at most 16 KiB:
+
+  ```text
+  { "format": "mattering.organisation/1", "domain": "<domain>", "name": "<optional display name>", "keys": ["<Ed25519 public key, 64 hex>", …] }
+  ```
+
+  `domain` must equal the host it was fetched from. `keys` lists one to twenty keys. Other fields are ignored, so the file can grow.
+- **DNS TXT records** at `_mattering.<domain>`, one key per record: `mattering-key=<Ed25519 public key, 64 hex>`. A record split into several strings is read as their concatenation.
+
+**Checking.** A mandate's organisation is verified at a time *t* if, at *t*, its `domain` publishes its `organisation` key in the well-known file or in DNS. The check fetches the file first and asks DNS only if the file does not list the key. A check records the domain, the key, where the key was found, the file's `name` if it gave one, and *t*.
+
+What it gives: at the time of the check, whoever controlled the domain's website or DNS authorised the key that signed the mandate. What it does not give: that the check would still pass later, or did earlier (keys can be withdrawn; a verifier who checks after the fact sees today's file, not the one at the deal, so the platform records each check with its time); that the domain belongs to the company the name suggests (a domain is only as good as its registration); protection from someone who controls the domain's web host or DNS, or the DNS resolver asked; or anything about the organisation's `organisationName` or the file's `name`, which are the organisation's own words.
+
 ## 11. Things this design does not do
 
 - Keep a version 1 envelope secret after its release round. A version 2 envelope stays secret after it only from those who are not its recipients, and only as long as they keep it so.

@@ -147,6 +147,7 @@ export {
 } from "./negotiation-policy.ts";
 export {
   MANDATE_FORMAT,
+  MANDATE_FORMAT_V2,
   closeTime,
   issueMandate,
   mandateProblem,
@@ -156,3 +157,16 @@ export {
   type MandateStatus,
   type MandateTerms,
 } from "./mandate.ts";
+export {
+  DEFAULT_DNS_RESOLVER,
+  ORGANISATION_FORMAT,
+  ORGANISATION_LIMITS,
+  checkMandateOrganisation,
+  checkOrganisation,
+  isDomain,
+  keysFromTxt,
+  parseOrganisationDocument,
+  type CheckOptions,
+  type OrganisationCheck,
+  type OrganisationDocument,
+} from "./organisation.ts";
