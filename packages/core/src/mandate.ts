@@ -15,17 +15,24 @@
 import { assertBeaconInfo, isLowerHex, timeOfRound, type BeaconInfo } from "./beacon.ts";
 import { commit, isCommitment, opensTo, randomBlinding } from "./commitment.ts";
 import { MatteringError } from "./errors.ts";
+import { isDomain } from "./organisation.ts";
 import { signCanonical, verifyCanonical, type KeyPair } from "./signing.ts";
 
 export const MANDATE_FORMAT = "mattering.mandate/1";
+/** Version 2 names the organisation's domain, inside the signature, so the organisation can be verified (protocol.md, section 10.1). */
+export const MANDATE_FORMAT_V2 = "mattering.mandate/2";
 const MANDATE_LABEL = "mattering/mandate/v1";
+const MANDATE_LABEL_V2 = "mattering/mandate/v2";
+const labelOf = (m: { format?: unknown }): string => (m.format === MANDATE_FORMAT_V2 ? MANDATE_LABEL_V2 : MANDATE_LABEL);
 
 export interface Mandate {
-  format: typeof MANDATE_FORMAT;
+  format: typeof MANDATE_FORMAT | typeof MANDATE_FORMAT_V2;
   /** The organisation's Ed25519 public key, which signs the mandate. */
   organisation: string;
   /** The organisation's name, as it states it. Not checked by Mattering. */
   organisationName: string;
+  /** Version 2 only: the domain that publishes the organisation key, for checking with `checkOrganisation`. */
+  domain?: string;
   /** The agent's Ed25519 public key: the key that signs its offers. */
   agent: string;
   /** "buyer": the agent may offer up to the limit. "seller": no lower than it. */
@@ -46,6 +53,8 @@ export interface MandateOpening {
 
 export interface MandateTerms {
   organisationName: string;
+  /** The organisation's domain. Given, the mandate is version 2 and can be verified against it. */
+  domain?: string;
   agent: string;
   side: "buyer" | "seller";
   unit: string;
@@ -58,9 +67,10 @@ export function issueMandate(organisation: KeyPair, terms: MandateTerms): { mand
   if (!Number.isSafeInteger(terms.limit) || terms.limit < 0) throw new MatteringError("MALFORMED", "mandate: the limit must be a whole number");
   const blinding = randomBlinding();
   const unsigned: Omit<Mandate, "signature"> = {
-    format: MANDATE_FORMAT,
+    format: terms.domain === undefined ? MANDATE_FORMAT : MANDATE_FORMAT_V2,
     organisation: organisation.publicKey,
     organisationName: terms.organisationName,
+    ...(terms.domain === undefined ? {} : { domain: terms.domain }),
     agent: terms.agent,
     side: terms.side,
     unit: terms.unit,
@@ -68,16 +78,19 @@ export function issueMandate(organisation: KeyPair, terms: MandateTerms): { mand
     expires: terms.expires,
   };
   assertMandateShape(unsigned);
-  const mandate = { ...unsigned, signature: signCanonical(MANDATE_LABEL, unsigned, organisation.secretKey) };
+  const mandate = { ...unsigned, signature: signCanonical(labelOf(unsigned), unsigned, organisation.secretKey) };
   return { mandate, opening: { limit: terms.limit, blinding } };
 }
 
 function assertMandateShape(m: Partial<Mandate>, withSignature = false): void {
   if (m === null || typeof m !== "object") throw new MatteringError("MALFORMED", "mandate: not an object");
   const keys = Object.keys(m).sort().join(",");
-  const want = withSignature ? "agent,expires,format,limit,organisation,organisationName,side,signature,unit" : "agent,expires,format,limit,organisation,organisationName,side,unit";
+  const v2 = m.format === MANDATE_FORMAT_V2;
+  const base = v2 ? "agent,domain,expires,format,limit,organisation,organisationName,side,unit" : "agent,expires,format,limit,organisation,organisationName,side,unit";
+  const want = withSignature ? [...base.split(","), "signature"].sort().join(",") : base;
   if (keys !== want) throw new MatteringError("MALFORMED", `mandate: unexpected fields (${keys})`);
-  if (m.format !== MANDATE_FORMAT) throw new MatteringError("MALFORMED", "mandate.format");
+  if (v2 && !isDomain(m.domain)) throw new MatteringError("MALFORMED", "mandate.domain: want a lowercase host name");
+  if (m.format !== MANDATE_FORMAT && m.format !== MANDATE_FORMAT_V2) throw new MatteringError("MALFORMED", "mandate.format");
   if (!isLowerHex(m.organisation, 32) || !isLowerHex(m.agent, 32)) throw new MatteringError("MALFORMED", "mandate: keys must be Ed25519 public keys");
   if (m.organisation === m.agent) throw new MatteringError("MALFORMED", "mandate: an organisation key cannot be its own agent");
   if (typeof m.organisationName !== "string" || m.organisationName === "" || typeof m.unit !== "string" || m.unit === "") throw new MatteringError("MALFORMED", "mandate: name and unit");
@@ -99,7 +112,7 @@ export function mandateProblem(mandate: unknown, expect: { agent: string; side: 
   }
   const m = mandate as Mandate;
   const { signature, ...unsigned } = m;
-  if (!verifyCanonical(MANDATE_LABEL, unsigned, signature, m.organisation)) return "not signed by the organisation key it names";
+  if (!verifyCanonical(labelOf(m), unsigned, signature, m.organisation)) return "not signed by the organisation key it names";
   if (m.agent !== expect.agent) return "the mandate is for a different agent";
   if (m.side !== expect.side) return `the mandate is to act as ${m.side}`;
   if (m.unit !== expect.unit) return `the mandate is in ${m.unit}`;

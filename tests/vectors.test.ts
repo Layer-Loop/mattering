@@ -46,6 +46,9 @@ import {
   type MandateOpening,
   type Release,
   type Side,
+  keysFromTxt,
+  parseOrganisationDocument,
+  mandateProblem
 } from "@mattering/core";
 import { verifyNegotiationStep, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, fileKeyOf, openAs, openWithFileKey } from "@mattering/core/recipients";
@@ -190,4 +193,13 @@ test("vectors: a negotiation step under mandates gives the recorded outcome", as
   // With no keys the prices stay sealed.
   const outsider = await verifyNegotiationStep(evidence, withFileKeys({}), testPolicy);
   assert.equal(outsider.offers.filter((o) => o.side).every((o) => o.status === "unresolved"), true);
+});
+
+test("vectors: a verified organisation's file, DNS records and version 2 mandate read as recorded", () => {
+  const v = load("organisation.json");
+  assert.deepEqual(parseOrganisationDocument(v.wellKnownFile, v.domain), v.expectedDocument);
+  assert.deepEqual(keysFromTxt(v.txtRecords), v.expectedTxtKeys);
+  assert.equal(v.expectedTxtKeys[0], v.mandate.organisation, "DNS publishes the key that signed the mandate");
+  assert.equal(mandateProblem(v.mandate, v.mandateCheckedFor) ?? null, v.expected.mandateProblem);
+  assert.equal(mandateProblem({ ...v.mandate, domain: "another.example" }, v.mandateCheckedFor), v.expected.withAnotherDomain);
 });

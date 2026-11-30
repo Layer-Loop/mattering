@@ -16,6 +16,7 @@ Known inputs and outputs for Mattering's formats, so that another implementation
 | `auction.json` | A complete sealed-bid auction on a witness log with one cosigner: the evidence, and the result verifying it must give | recorded once |
 | `auction-v4.json` | A funding auction under policy version 4: lowest bid wins, a public reserve, bids sealed to the organiser alone. The organiser's identity, or the file keys it discloses, give the result; without them every bid is unresolved | recorded once |
 | `negotiation.json` | One step of a sealed negotiation under both firms' mandates: the evidence, the disclosed file keys, the mandates' openings, and the outcome | recorded once |
+| `organisation.json` | A verified organisation: its well-known file, its DNS TXT records (one split into two strings), and a version 2 mandate naming its domain, which checks and stops checking if the domain is changed | recorded once |
 
 "Recorded once" means the encryption is randomised by design (tlock and age), so running the generator again produces different but equally valid vectors. The recorded ones are what is published.
 

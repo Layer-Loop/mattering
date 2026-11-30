@@ -1,0 +1,44 @@
+{
+  "description": "Verified organisations (protocol.md, section 10.1): a well-known file fetched from harrowsupplies.example, which must read as the document below; DNS TXT records at _mattering.harrowsupplies.example as a resolver gives them (the second split into two strings), which must give the keys below; and a version 2 mandate naming that domain, which must check for its agent, side and unit, and must not check once its domain is changed.",
+  "vectors": {
+    "domain": "harrowsupplies.example",
+    "wellKnownFile": "{\"format\":\"mattering.organisation/1\",\"domain\":\"harrowsupplies.example\",\"name\":\"Harrow Supplies Ltd\",\"keys\":[\"7068dd1016c5a63d67be01a1f41c657a1b850b717c8420e7b8cfdd6e9bade117\"]}",
+    "expectedDocument": {
+      "format": "mattering.organisation/1",
+      "domain": "harrowsupplies.example",
+      "name": "Harrow Supplies Ltd",
+      "keys": [
+        "7068dd1016c5a63d67be01a1f41c657a1b850b717c8420e7b8cfdd6e9bade117"
+      ]
+    },
+    "txtRecords": [
+      "\"v=spf1 -all\"",
+      "\"mattering-key=7068dd1016c5a63d67be01a1f41c657a1b850b71\" \"7c8420e7b8cfdd6e9bade117\""
+    ],
+    "expectedTxtKeys": [
+      "7068dd1016c5a63d67be01a1f41c657a1b850b717c8420e7b8cfdd6e9bade117"
+    ],
+    "mandate": {
+      "format": "mattering.mandate/2",
+      "organisation": "7068dd1016c5a63d67be01a1f41c657a1b850b717c8420e7b8cfdd6e9bade117",
+      "organisationName": "Harrow Supplies",
+      "domain": "harrowsupplies.example",
+      "agent": "729eaf63b1d82396b22fc037c3d9319975dfc90df1b2255110e6c2a3e6254689",
+      "side": "seller",
+      "unit": "GBP",
+      "limit": "c449fbe423b71d3c32c0fceb373677356dde725d51af04b3942c84b07e24fa22",
+      "expires": 4000000000,
+      "signature": "f1d57a773db28a4602992cbb9321de514bee7a5d20c4a880fb78499aac93013fd17d560f95eb694c433cd40c44f8643767b63517b9b9b9eb2fac53dae66e5c0e"
+    },
+    "mandateCheckedFor": {
+      "agent": "729eaf63b1d82396b22fc037c3d9319975dfc90df1b2255110e6c2a3e6254689",
+      "side": "seller",
+      "unit": "GBP",
+      "at": 3000000000
+    },
+    "expected": {
+      "mandateProblem": null,
+      "withAnotherDomain": "not signed by the organisation key it names"
+    }
+  }
+}

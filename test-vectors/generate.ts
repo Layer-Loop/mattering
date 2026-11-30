@@ -20,6 +20,9 @@ import { fileURLToPath } from "node:url";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
 import {
+  mandateProblem,
+  parseOrganisationDocument,
+  keysFromTxt,
   BLINDING_GENERATOR_HEX,
   COSIGNATURE_ED25519,
   Cosigner,
@@ -317,5 +320,26 @@ async function witnessWorld(name: string) {
     fileKeys,
     openings,
     expected: { ok: true, outcome: result.outcome, offers: result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price, mandate: o.mandate, status: o.status })), checks: result.checks.map((c) => c.name) },
+  });
+}
+
+// --- verified organisations: the well-known file, DNS records and a version 2 mandate --------------
+{
+  const org = generateKeyPair(secret("organisation harrowsupplies.example"));
+  const agent = generateKeyPair(secret("organisation agent"));
+  const domain = "harrowsupplies.example";
+  const file = JSON.stringify({ format: "mattering.organisation/1", domain, name: "Harrow Supplies Ltd", keys: [org.publicKey] });
+  const { mandate } = issueMandate(org, { organisationName: "Harrow Supplies", domain, agent: agent.publicKey, side: "seller", unit: "GBP", limit: 112_000, expires: 4_000_000_000 });
+  const expectFor = { agent: agent.publicKey, side: "seller" as const, unit: "GBP", at: 3_000_000_000 };
+  if (mandateProblem(mandate, expectFor) !== undefined) throw new Error("the organisation vector's mandate does not check");
+  write("organisation.json", "Verified organisations (protocol.md, section 10.1): a well-known file fetched from harrowsupplies.example, which must read as the document below; DNS TXT records at _mattering.harrowsupplies.example as a resolver gives them (the second split into two strings), which must give the keys below; and a version 2 mandate naming that domain, which must check for its agent, side and unit, and must not check once its domain is changed.", {
+    domain,
+    wellKnownFile: file,
+    expectedDocument: parseOrganisationDocument(file, domain),
+    txtRecords: [`"v=spf1 -all"`, `"mattering-key=${org.publicKey.slice(0, 40)}" "${org.publicKey.slice(40)}"`],
+    expectedTxtKeys: keysFromTxt([`"v=spf1 -all"`, `"mattering-key=${org.publicKey.slice(0, 40)}" "${org.publicKey.slice(40)}"`]),
+    mandate,
+    mandateCheckedFor: expectFor,
+    expected: { mandateProblem: null, withAnotherDomain: "not signed by the organisation key it names" },
   });
 }
