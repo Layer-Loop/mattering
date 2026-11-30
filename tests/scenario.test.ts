@@ -6,14 +6,14 @@
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { generateKeyPair, scheduleClock, verifyAuction, type AuctionInputs, type BeaconInfo } from "@mattering/core";
+import { generateKeyPair, scheduleClock, termSheetProblem, verifyAuction, type AuctionInputs, type BeaconInfo } from "@mattering/core";
 import { bidOpenerWithFileKeys } from "@mattering/core/recipients";
 import { TestBeacon, WallTestClock } from "@mattering/core/testing";
 import { memoryStore } from "@mattering/witness";
 import { Mattering } from "@mattering/client";
 import { LocalLogHost } from "../apps/showcase/src/log-host.ts";
 import { localPlatform } from "../apps/platform/src/api.ts";
-import { Scenario, type ScenarioName, type ScenarioState } from "../apps/showcase/src/scenario.ts";
+import { Scenario, scenarioSheet, type ScenarioName, type ScenarioState } from "../apps/showcase/src/scenario.ts";
 
 const ROUND_MS = 100;
 const timers: ReturnType<typeof setInterval>[] = [];
@@ -40,6 +40,8 @@ async function run(name: ScenarioName, offer: number) {
   }
   const view = (await scenario.view()) as { run: { phase: string; outcome: { winner: { label: string; amount: number } | null; reserveMet?: boolean; bids: { label: string; amount: number }[] }; evidence: { rounds: AuctionInputs[]; fileKeys: Record<string, string> }; others: { label: string; publicKey: string; sealed: boolean }[] } };
   const checked = await verifyAuction(view.run.evidence.rounds[0]!, { acceptedBeacons: [beacon] }, bidOpenerWithFileKeys(view.run.evidence.fileKeys));
+  // The session's term sheet is the one the page shows, and the policy every offer was signed against names it.
+  assert.equal(termSheetProblem(view.run.evidence.rounds[0]!.policy as { termSheet?: string }, scenarioSheet(name)), undefined);
   return { view: view.run, checked };
 }
 

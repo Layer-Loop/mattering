@@ -9,11 +9,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { generateKeyPair, prepareBid, verifyAuction, verifyStatements, type AuctionInputs, type AuctionPolicy, type BeaconInfo, type StatementInputs } from "@mattering/core";
+import { generateKeyPair, prepareBid, verifyAuction, verifyStatements, type AnyAuctionPolicy, type AuctionInputs, type BeaconInfo, type StatementInputs } from "@mattering/core";
 import { AGENTS, SLOT, acceptDecision, type Decider } from "../apps/showcase/src/agents.ts";
 import { claudeDecider } from "../apps/showcase/src/llm.ts";
 import { startShowcase } from "../apps/showcase/src/server.ts";
 import { checkDemo } from "./check-demo.ts";
+import { SLOT_SHEET, SLOT_SHEET_HASH } from "../apps/showcase/src/room.ts";
 
 test("showcase: agents bid, a visitor joins, cheats fail, and the page's own verification agrees", async () => {
   const { url, stop } = await startShowcase({ mode: "simulated", closeAfter: 10, releaseAfter: 5, roundMs: 150, agentGapMs: 150 });
@@ -22,7 +23,7 @@ test("showcase: agents bid, a visitor joins, cheats fail, and the page's own ver
       const r = await fetch(url + path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
       return { status: r.status, json: (await r.json()) as T };
     };
-    type State = { beacon: BeaconInfo; run: { phase: string; auction: AuctionPolicy; auctionHash: string; forecastHash: string; cosigned: boolean; startedAt: number; agents: { name: string; publicKey: string; submitted: boolean; sealedAt?: number; logIndex?: number }[] } | null };
+    type State = { beacon: BeaconInfo; run: { phase: string; auction: AnyAuctionPolicy; auctionHash: string; forecastHash: string; cosigned: boolean; startedAt: number; agents: { name: string; publicKey: string; submitted: boolean; sealedAt?: number; logIndex?: number }[] } | null };
     const until = async (done: (s: State) => boolean): Promise<State> => {
       for (let i = 0; i < 200; i++) {
         const s = (await get<State>("/demo/state")).json;
@@ -76,11 +77,18 @@ test("showcase: agents bid, a visitor joins, cheats fail, and the page's own ver
     // The evidence the page lets you download, checked offline by the command line.
     const dir = mkdtempSync(join(tmpdir(), "mattering-demo-"));
     writeFileSync(join(dir, "beacon.json"), JSON.stringify(started.beacon));
-    writeFileSync(join(dir, "evidence.json"), JSON.stringify({ format: "mattering.demo-evidence/1", room: "auction", mode: "simulated", beacon: started.beacon, auction: evidence, statements: statementInputs }));
+    writeFileSync(join(dir, "evidence.json"), JSON.stringify({ format: "mattering.demo-evidence/1", room: "auction", mode: "simulated", beacon: started.beacon, termSheet: SLOT_SHEET, auction: evidence, statements: statementInputs }));
     const refused = checkDemo(join(dir, "evidence.json"));
     assert.equal(refused.status, 1, "the clock named in the file is not trusted on its own");
     const checked = checkDemo(join(dir, "evidence.json"), "--allow-beacon", join(dir, "beacon.json"));
     assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+    assert.match(checked.stdout, /PASS  every bid was made for the term sheet in the file/);
+    assert.equal((run.auction as { termSheet?: string }).termSheet, SLOT_SHEET_HASH, "the auction's policy names the slot's term sheet");
+    assert.match(await (await fetch(url + "/demo/auction")).text(), /The terms<\/h2><p class="terms-title">Spring prime-time package/, "and the page shows it");
+    writeFileSync(join(dir, "other-terms.json"), JSON.stringify({ format: "mattering.demo-evidence/1", room: "auction", mode: "simulated", beacon: started.beacon, termSheet: { ...SLOT_SHEET, quantity: { amount: 6, unit: "weeks" } }, auction: evidence }));
+    const otherTerms = checkDemo(join(dir, "other-terms.json"), "--allow-beacon", join(dir, "beacon.json"));
+    assert.equal(otherTerms.status, 1, "a file claiming other terms does not check out");
+    assert.match(otherTerms.stdout, /FAIL  every bid was made for the term sheet in the file/);
     assert.match(checked.stdout, new RegExp(`winner: ${visitor.publicKey.slice(0, 16)}… at £${run.auction.maxBid.toLocaleString("en-GB")}`));
 
     // The server's false announcement names the lowest valid bid, which the page's own count shows is not the winner.

@@ -3,6 +3,9 @@
  * server serves them and the website build writes them out, so both show the
  * same page. Everything live is drawn by the rooms' script (`web/rooms/`).
  */
+import { INVOICE_SHEET, INVOICE_SHEET_HASH } from "./negotiation-room.ts";
+import { SLOT_SHEET, SLOT_SHEET_HASH } from "./room.ts";
+import { termSheetHtml } from "./term-sheet-html.ts";
 
 export type RoomName = "auction" | "negotiation";
 
@@ -140,6 +143,7 @@ ${siteHeader(o, true)}
 <main class="page room">
 <nav class="tabs" aria-label="Demos"><ul>${tab("auction", "Auction")}${tab("negotiation", "Negotiation")}</ul></nav>
 <header class="reminder"><p class="eyebrow">${r.eyebrow}</p><h1>${r.purpose}</h1><p>${r.mechanic}</p></header>
+${room === "negotiation" ? `<section class="terms-sheet" aria-label="The terms">${termSheetHtml(INVOICE_SHEET, INVOICE_SHEET_HASH)}</section>` : `<section class="terms-sheet" aria-label="The terms">${termSheetHtml(SLOT_SHEET, SLOT_SHEET_HASH, "every bid")}</section>`}
 <div class="card">
 <section id="s-intro" class="screen" aria-label="About this demo">
 <p class="lead">${r.scenario}</p>

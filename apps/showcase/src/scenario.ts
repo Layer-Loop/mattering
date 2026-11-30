@@ -15,7 +15,7 @@
  * No server, no files and no timers in here, as in the rooms: the host calls
  * `handle` for requests and `work` when time has passed.
  */
-import { generateKeyPair, type BeaconInfo, type BeaconSource } from "@mattering/core";
+import { generateKeyPair, type BeaconInfo, type BeaconSource, type TermSheet } from "@mattering/core";
 import { Mattering, type OrganiserSecrets, type ParticipantSecrets } from "../../../packages/client/src/index.ts";
 import type { Reply } from "@mattering/witness/routes";
 
@@ -66,7 +66,22 @@ export interface ScenarioOptions {
 /** The two scenarios: their terms, and the other bidders' offers. */
 const SCENARIOS: Record<ScenarioName, { terms: Record<string, unknown>; biddingSeconds: number; visitor: string; others: () => { label: string; amount: number }[] }> = {
   rental: {
-    terms: { item: "2-bedroom flat, Larkspur Court, Hackney E8: 12-month tenancy", unit: "GBP pcm", minBid: 2100, maxBid: 2400, rule: "highest-bid" },
+    terms: {
+      sheet: {
+        format: "mattering.term-sheet/1",
+        title: "2-bedroom flat, Larkspur Court, Hackney E8: 12-month tenancy",
+        product: { name: "Larkspur Court, Hackney E8: 2 bedrooms, 1 bathroom, unfurnished" },
+        specification: "Second-floor flat, 64 square metres, EPC C, council tax band C.",
+        delivery: "Available from 1 February 2027, on a 12-month assured periodic tenancy.",
+        payment: "Deposit £2,769 (5 weeks); holding deposit £553 (1 week).",
+        priceCovers: "The monthly rent, in whole pounds, for the whole flat.",
+        other: [{ label: "Checks", text: "Referencing, affordability and right-to-rent checks still apply to the winning applicant." }],
+      },
+      unit: "GBP pcm",
+      minBid: 2100,
+      maxBid: 2400,
+      rule: "highest-bid",
+    },
     biddingSeconds: 45,
     visitor: "You",
     // Rents cannot go over the advertised £2,400, so most keen applicants offer exactly that.
@@ -78,7 +93,21 @@ const SCENARIOS: Record<ScenarioName, { terms: Record<string, unknown>; biddingS
     ],
   },
   funding: {
-    terms: { item: "Funding of invoice INV-88213: £250,000, due in 90 days", unit: "bps", minBid: 50, maxBid: 1500, rule: "lowest-bid", reserve: 900 },
+    terms: {
+      sheet: {
+        format: "mattering.term-sheet/1",
+        title: "Funding of invoice INV-88213: £250,000, due in 90 days",
+        product: { name: "Invoice INV-88213", identifier: "Harrow Supplies Ltd to Corvane Retail plc" },
+        specification: "Face value £250,000.00, issued 27 November 2026, due 25 February 2027. Goods delivered and accepted on 20 November 2026.",
+        payment: "The winning funder pays the face value less its discount to Harrow Supplies today, and is paid the face value by Corvane Retail when the invoice is due.",
+        priceCovers: "A discount in basis points of the face value: 700 bps means paying £232,500 today.",
+      },
+      unit: "bps",
+      minBid: 50,
+      maxBid: 1500,
+      rule: "lowest-bid",
+      reserve: 900,
+    },
     biddingSeconds: 45,
     visitor: "Your fund",
     others: () => [
@@ -88,6 +117,8 @@ const SCENARIOS: Record<ScenarioName, { terms: Record<string, unknown>; biddingS
     ],
   },
 };
+/** A scenario's term sheet, for its page to show: the same one its sessions are created with. */
+export const scenarioSheet = (name: ScenarioName): TermSheet => SCENARIOS[name].terms.sheet as TermSheet;
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)]!;
 
 export class Scenario {

@@ -21,7 +21,7 @@ import {
   verifyAuction,
   verifyStatements,
   type AuctionInputs,
-  type AuctionPolicy,
+  type AnyAuctionPolicy,
   type AuctionResult,
   type BeaconInfo,
   type Check,
@@ -34,6 +34,7 @@ import {
   type StatementInputs,
   type StatementsResult,
 } from "@mattering/core";
+import { termSheetHtml, type ShownSheet } from "../../src/term-sheet-html.ts";
 import { verifyNegotiation, verifyNegotiationStep, withFileKeys, type NegotiationResult, type StepInputs, type StepResult } from "@mattering/core/negotiation";
 
 // --- the room and its server -------------------------------------------------------
@@ -294,7 +295,7 @@ namespace Auction {
   interface Agent { name: string; tagline: string; publicKey: string; submitted: boolean; decidedBy?: "model" | "script"; sealedAt?: number; logIndex?: number }
   interface Run {
     id: number;
-    auction: AuctionPolicy;
+    auction: AnyAuctionPolicy;
     auctionHash: string;
     forecastHash: string;
     closeAt: number;
@@ -307,7 +308,7 @@ namespace Auction {
     cosigned: boolean;
     entries: { submitter: string; envelopeId: string }[];
   }
-  interface State { mode: "live" | "simulated"; beacon: BeaconInfo; serverTime: number; slot: { minBid: number; maxBid: number }; run: Run | null }
+  interface State { mode: "live" | "simulated"; beacon: BeaconInfo; serverTime: number; slot: { minBid: number; maxBid: number }; terms?: { sheet: Record<string, any>; sheetHash: string }; run: Run | null }
 
   let state: State | undefined;
   let visitor: { runId: number; keys: KeyPair; amount: number; sealedAt?: number; submitted: boolean } | undefined;
@@ -578,6 +579,10 @@ namespace Auction {
       { ok: allOk(g.cosigned!), text: "The list of bids was countersigned before any bid could be read", detail: allOk(g.cosigned!) ? `All ${count} bids are in the list countersigned${cosigned ? ` at ${clockTime(cosigned)}` : ""}. They opened at ${clockTime(run.releaseAt)}.` : failures(g.cosigned!) },
       { ok: allOk(g.intact!), text: "Nothing in the log was changed or removed", detail: allOk(g.intact!) ? "The log’s Merkle root matches the one the cosigner signed." : failures(g.intact!) },
       { ok: allOk(g.opens!) && valid === count, text: "Every bid opens with that key and matches its entry", detail: `${valid} of ${count}.${allOk(g.opens!) ? "" : ` ${failures(g.opens!)}`}` },
+      // The slot's term sheet, hashed here and compared with what the policy every bid was signed against names. Runs from before term sheets name none.
+      ...(state?.terms && "termSheet" in inputs.policy
+        ? [((problem) => ({ ok: !problem, text: "Every bid was made for the terms shown above", detail: problem ? `${problem}.` : "The terms hash to what the auction’s policy names, so each bid was signed against these exact terms." }))(termSheetProblem(inputs.policy, state.terms.sheet))]
+        : []),
       { ok: result.ok && allOk(g.rules!), text: "The winner, worked out again here", detail: result.winner ? `${nameOf(run, result.winner.submitter)}, ${pounds(result.winner.amount)}.` : result.ok ? "No valid bid, so no winner." : failures(result.checks) || "The evidence did not check out." },
     ];
     checks = { status: "done", runId: run.id, at: now(), items };
@@ -585,7 +590,7 @@ namespace Auction {
 
   export function evidence(): unknown {
     if (!outcome) return undefined;
-    return { format: "mattering.demo-evidence/1", room: "auction", mode, beacon: verifier().acceptedBeacons[0], auction: outcome.inputs, statements: outcome.statementInputs };
+    return { format: "mattering.demo-evidence/1", room: "auction", mode, beacon: verifier().acceptedBeacons[0], ...(state?.terms ? { termSheet: state.terms.sheet } : {}), auction: outcome.inputs, statements: outcome.statementInputs };
   }
 }
 
@@ -618,6 +623,8 @@ namespace Negotiation {
     /** Present when watching a negotiation table run by two parties' own assistants. */
     table?: { id: string; terms: { item: string; unit: string; minPrice: number; maxPrice: number; rounds: number; sheet?: Record<string, any>; sheetHash?: string }; waiting: boolean; ended?: string | null } | null;
     firms?: Record<Side, { organisation: string; agent: string; domain?: string }>;
+    /** The Negotiation Room's own term sheet. */
+    terms?: { sheet: Record<string, any>; sheetHash: string };
   }
   interface Disclosure { evidence: StepInputs; fileKeys: Record<string, string>; openings: Record<Side, MandateOpening> }
   interface Judged { disclosure: Disclosure; result: StepResult }
@@ -686,7 +693,7 @@ namespace Negotiation {
         WHO.seller.avatar = json.firms.seller.organisation.replace(/^the /i, "")[0]?.toUpperCase() ?? "S";
         unit = json.table.terms.unit;
         table = json.table;
-        if (json.table.terms.sheet) showTermSheet(json.table.terms.sheet, json.table.terms.sheetHash ?? "");
+        if (json.table.terms.sheet) showTermSheet(json.table.terms.sheet as ShownSheet, json.table.terms.sheetHash ?? "");
         // A table a side left before any round began has nothing else to show.
         const lead = document.querySelector("#s-intro .lead");
         if (lead && json.table.ended && !json.run) lead.textContent = `No deal: ${json.table.ended} before the first round.`;
@@ -930,8 +937,9 @@ ${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.b
 
   /** With a term sheet: was every round's policy for exactly that sheet? Worked out here from the sheet's own hash. */
   function termSheetItems(steps: Judged[]): CheckItem[] {
-    const sheet = table?.terms.sheet;
-    if (!sheet) return [];
+    const sheet = table?.terms.sheet ?? state?.terms?.sheet;
+    // A room's run from before term sheets names none: nothing to check it against.
+    if (!sheet || (!table && !steps.some((j) => "termSheet" in j.disclosure.evidence.policy))) return [];
     const problems = steps.map((j, i) => ({ round: i + 1, problem: termSheetProblem(j.disclosure.evidence.policy as { termSheet?: string }, sheet) })).filter((p) => p.problem);
     return [{
       ok: problems.length === 0,
@@ -957,7 +965,7 @@ ${open ? `<p class="limits">The limits, disclosed to you afterwards: ${esc(WHO.b
   export function evidence(): unknown {
     const run = state?.run;
     if (!run || !finished()) return undefined;
-    return { format: "mattering.demo-evidence/1", room: "negotiation", mode, beacon: verifier().acceptedBeacons[0], steps: run.steps.map((s) => judgedOf(run, s.step)!.disclosure) };
+    return { format: "mattering.demo-evidence/1", room: "negotiation", mode, beacon: verifier().acceptedBeacons[0], ...((table?.terms.sheet ?? state?.terms?.sheet) ? { termSheet: table?.terms.sheet ?? state?.terms?.sheet } : {}), steps: run.steps.map((s) => judgedOf(run, s.step)!.disclosure) };
   }
 }
 
@@ -1069,21 +1077,11 @@ document.addEventListener("submit", (event) => {
   draw();
 });
 
-/** A table's term sheet, shown above the card for as long as the page is open. */
-function showTermSheet(sheet: Record<string, any>, hash: string): void {
+/** A table's term sheet, shown above the card once the page has it. The rooms' own terms are in the page as written. */
+function showTermSheet(sheet: ShownSheet, hash: string): void {
   const box = document.querySelector<HTMLElement>("[data-terms]");
   if (!box || !box.hidden) return;
-  const rows: [string, string][] = [
-    ...(sheet.product ? [["Product", `${sheet.product.name}${sheet.product.identifier ? ` (${sheet.product.identifier})` : ""}`] as [string, string]] : []),
-    ...(sheet.quantity ? [["Quantity", `${sheet.quantity.amount} ${sheet.quantity.unit}`] as [string, string]] : []),
-    ...(sheet.specification ? [["Specification", sheet.specification] as [string, string]] : []),
-    ...(sheet.delivery ? [["Delivery", sheet.delivery] as [string, string]] : []),
-    ...(sheet.payment ? [["Payment", sheet.payment] as [string, string]] : []),
-    ...(sheet.priceCovers ? [["The price covers", sheet.priceCovers] as [string, string]] : []),
-    ...((sheet.other ?? []) as { label: string; text: string }[]).map((o) => [o.label, o.text] as [string, string]),
-    ...((sheet.attachments ?? []) as { name: string; sha256: string }[]).map((a) => ["Attached", `${a.name} (SHA-256 ${a.sha256.slice(0, 16)}…)`] as [string, string]),
-  ];
-  box.innerHTML = `<h2>The terms</h2><p class="terms-title">${esc(String(sheet.title))}</p>${rows.length ? `<dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}<p class="small">Fixed before the first round: every offer is signed against these exact terms. Fingerprint ${esc(hash.slice(0, 16))}…</p>`;
+  box.innerHTML = termSheetHtml(sheet, hash);
   box.hidden = false;
 }
 
