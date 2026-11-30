@@ -85,6 +85,16 @@ curl -s https://mattering.ai/api/v1/sessions/$ID/result -H "authorization: Beare
 
 The result gives the outcome, the receipt (with each round's evidence on the public log) and the file keys. Anyone you hand them to can check the result with `verifyAuction` and `bidOpenerWithFileKeys`, or `mattering check-demo`. A funder sees the winner and its own bid; an outsider sees neither.
 
+## Approvals (Mattering Cloud)
+
+Before a company's agent joins a negotiation, a person at the company approves what it may agree: the negotiation, the side, the terms and the limit. Mattering never approves anything itself. The company's policy, set in the console, says whether approvals are required, caps what anyone may approve, approves small requests on its own, and asks for two people above a threshold.
+
+- `POST /approvals`, with the company's API key: `{ "invitation": "inv_…", "limit": 95 }` for a server-sealed negotiation, or `{ "invitation": "inv_…", "mandate": {…}, "opening": {…} }` for one sealed on the company's side (the opening lets the approver see the true limit). The side and the terms come from the negotiation itself. Returns the approval, `pending` or, within the policy's automatic range, `approved`. Refused with `beyond-policy` beyond its caps.
+- `GET /approvals` (`?status=pending`) and `GET /approvals/{id}`: the company's own approvals.
+- Join with the company's API key and `"approval": "apr_…"`. A company that requires approvals has its agent refused without one (`approval-required`), or with one for another negotiation, side, terms, a looser limit or a different mandate (`approval-mismatch`). An approval is used once.
+
+The approver sees the limit, in the console; the other side never does. A company with no policy is unaffected, and joining with only an invitation works as before. In the SDK: `mattering.approvals.request(invitation, { limit })`, `approvals.wait(id)`, then `join(invitation, { limit, approval: id })`; with an API key, `join` sends it.
+
 ## Negotiations and limit matches
 
 `"mechanism": "negotiation"` runs rounds between one buyer and one seller (`invitations` with `"role": "buyer"` and `"role": "seller"`): each seals one offer per round; if the buyer's is at least the seller's, the deal is at the midpoint; otherwise the next round, up to `terms.rounds`. `"limit-match"` is one round in which each side seals only its limit.

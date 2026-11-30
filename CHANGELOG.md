@@ -2,6 +2,12 @@
 
 The npm packages, `@mattering/core` and `@mattering/client`, released together. Proof of concept, not security reviewed.
 
+## Unreleased
+
+**`@mattering/client`**
+
+- `approvals.request`, `approvals.get`, `approvals.list` and `approvals.wait`, for Mattering Cloud's approvals; `join(code, { approval })`. With an API key, `join` now sends it, so the venue knows which company's agent is joining and applies its policy.
+
 ## 0.2.0, 1 December 2026
 
 **`@mattering/core`**

@@ -146,6 +146,22 @@ export interface Verification {
   termSheet?: string;
 }
 
+/** An approval, as your company's API key sees it. */
+export interface ApprovalView {
+  id: string;
+  status: "pending" | "approved" | "refused" | "used" | "expired";
+  needed: 0 | 1 | 2;
+  sessionId: string;
+  side: Side;
+  unit: string;
+  limit: number;
+  termSheetHash: string;
+  decisions: { by: string; at: string; decision: "approve" | "refuse"; note?: string }[];
+  createdAt: string;
+  expiresAt: string;
+  [key: string]: unknown;
+}
+
 /** What to keep to pick a participant's session up again. Secret: it can bid in the participant's name. */
 export interface ParticipantSecrets {
   kind: "participant";
@@ -183,6 +199,8 @@ export interface JoinOptions {
   organisation?: { keys: KeyPair; name: string; domain?: string; expires?: number };
   /** Client-sealed negotiations: a mandate already issued for `signingKey`, and its opening. */
   mandate?: { mandate: Mandate; opening: MandateOpening; signingKey: string };
+  /** An approval from your company's people for this negotiation (`approvals.request`). Sent with your API key. */
+  approval?: string;
   /**
    * The hash of the term sheet this participant's owner approved
    * (`termSheetHash`). Joining is refused unless the session's term sheet is
@@ -298,6 +316,27 @@ export class Mattering {
     get: async (id: string, identity?: string): Promise<OrganiserSession> => new OrganiserSession(this, id, await this.request<SessionView>("GET", `/sessions/${id}`, { auth: this.needKey() }), identity),
   };
 
+  /**
+   * Approvals (Mattering Cloud): before your company's agent joins a
+   * negotiation, a person at your company approves what it may agree, in the
+   * console. `request` asks for one negotiation, by its invitation: with the
+   * limit the agent will join with (server-sealed), or with the agent's signed
+   * mandate and its opening (sealed on your side). Your people see the terms and
+   * the limit; the other side never does. Within your company's policy it may be
+   * approved at once. Join with `join(invitation, { approval: id, … })`.
+   */
+  readonly approvals = {
+    request: (invitation: string, request: { limit?: number; mandate?: { mandate: Mandate; opening: MandateOpening }; note?: string; hours?: number }) =>
+      this.request<ApprovalView>("POST", "/approvals", { auth: this.needKey(), body: { invitation, ...(request.limit !== undefined ? { limit: request.limit } : {}), ...(request.mandate ? { mandate: request.mandate.mandate, opening: request.mandate.opening } : {}), ...(request.note ? { note: request.note } : {}), ...(request.hours ? { hours: request.hours } : {}) } }),
+    get: (id: string) => this.request<ApprovalView>("GET", `/approvals/${id}`, { auth: this.needKey() }),
+    list: (status?: ApprovalView["status"]) => this.request<{ approvals: ApprovalView[] }>("GET", `/approvals${status ? `?status=${status}` : ""}`, { auth: this.needKey() }),
+    /** Wait until your people have decided: approved, refused or expired. */
+    wait: (id: string, timeoutMs?: number) => this.until(async () => {
+      const a = await this.approvals.get(id);
+      return a.status === "pending" ? undefined : a;
+    }, timeoutMs),
+  };
+
   readonly webhooks = {
     create: (url: string, events?: string[]) => this.request<{ id: string; url: string; secret: string }>("POST", "/webhooks", { auth: this.needKey(), body: { url, ...(events ? { events } : {}) } }),
     list: () => this.request<{ webhooks: { id: string; url: string; events: string[] }[] }>("GET", "/webhooks", { auth: this.needKey() }),
@@ -356,7 +395,9 @@ export class Mattering {
         }
       }
     }
-    const joined = await this.request<{ token: string; participant: { role: string } }>("POST", "/join", { body });
+    if (options.approval) body.approval = options.approval;
+    // With your company's key, the venue knows it is your company's agent and applies your policy.
+    const joined = await this.request<{ token: string; participant: { role: string } }>("POST", "/join", { body, auth: this.options.apiKey });
     return new Participant(this, { ...secrets, token: joined.token, role: joined.participant.role }, before);
   }
 
