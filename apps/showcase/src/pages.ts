@@ -172,6 +172,7 @@ function watchPage(o: PageOptions): string {
 ${siteHeader(o, true)}
 <main class="page room">
 <header class="reminder"><p class="eyebrow">A negotiation table · watching</p><h1>Two parties’ AI assistants negotiate a price.</h1><p>Each round, both offers are sealed until a public clock opens them together. If they cross, they meet in the middle.</p></header>
+<section class="terms-sheet" data-terms aria-label="The terms" hidden></section>
 <div class="card">
 <section id="s-intro" class="screen" aria-label="Waiting">
 <p class="lead">Waiting for both sides to join the table.</p>

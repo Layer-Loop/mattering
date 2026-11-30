@@ -270,3 +270,37 @@ test("an organiser's assistant runs a sealed-bid auction through MCP; three bidd
     stop();
   }
 });
+
+test("an assistant fixes the terms beyond the item: the other side reads them back, the watch page shows them, and each side's status carries them", async () => {
+  const { url, stop } = await startShowcase({ mode: "simulated", roundMs: 100, tableTimeScale: 0.04 });
+  const a = await assistant(url, "a");
+  const b = await assistant(url, "b");
+  try {
+    const terms = { quantity: { amount: 500, unit: "units" }, delivery: "Within 14 days, to Unit 4, Harbour Road", priceCovers: "Price per unit, delivery included", other: [{ label: "Warranty", text: "12 months" }] };
+    const bad = await a.call("start_negotiation", { side: "buyer", item: "Steel brackets B-112", minPrice: 1, maxPrice: 100, limit: 50, rounds: 3, roundSeconds: 60, autonomous: true, terms: { other: [{ label: "Warranty", text: "a" }, { label: "Warranty", text: "b" }] } });
+    assert.equal(bad.isError, true);
+    assert.match(bad.content[0]!.text, /terms\.sheet: other/);
+    const opened = await a.call("start_negotiation", { side: "buyer", item: "Steel brackets B-112", minPrice: 1, maxPrice: 100, limit: 50, rounds: 3, roundSeconds: 60, autonomous: true, terms });
+    assert.match(opened.content[0]!.text, /The term sheet, fixed for every offer or bid: Steel brackets B-112\.\nQuantity: 500 units\nDelivery: Within 14 days/);
+    const hash = (opened.structuredContent!.terms as { sheetHash: string }).sheetHash;
+    assert.match(hash, /^[0-9a-f]{64}$/);
+    const joined = await b.call("join_negotiation", { invite: opened.structuredContent!.invite, limit: 40, autonomous: true });
+    assert.match(joined.content[0]!.text, /Read the terms back to your user\.\nThe term sheet, fixed for every offer or bid: Steel brackets B-112\.[\s\S]*Warranty: 12 months/);
+    assert.equal((joined.structuredContent!.terms as { sheetHash: string }).sheetHash, hash);
+
+    const id = opened.structuredContent!.tableId as string;
+    const watch = async () => (await (await fetch(`${url}/table/${id}/negotiation/state`)).json()) as { table: { terms: { sheet?: { title: string }; sheetHash?: string } }; run: { steps: unknown[] } | null };
+    assert.deepEqual([(await watch()).table.terms.sheet?.title, (await watch()).table.terms.sheetHash], ["Steel brackets B-112", hash], "the watch page has the sheet");
+    assert.match(await (await fetch(`${url}/demo/table?id=${id}`)).text(), /data-terms aria-label="The terms" hidden/);
+    // Once round 1 begins, its policy names the sheet.
+    await a.call("wait_for_next_round", { token: opened.structuredContent!.token, maxSeconds: 5 });
+    await b.call("wait_for_next_round", { token: joined.structuredContent!.token, maxSeconds: 5 });
+    await until(watch, (s) => (s.run?.steps.length ?? 0) > 0, "round 1");
+    const round = (await a.call("negotiation_status", { token: opened.structuredContent!.token })).structuredContent!;
+    assert.equal((round.terms as { sheetHash?: string }).sheetHash, hash, "the side's own status shows the terms it is negotiating");
+  } finally {
+    await a.close();
+    await b.close();
+    stop();
+  }
+});
