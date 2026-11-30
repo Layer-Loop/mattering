@@ -45,7 +45,7 @@ export function siteHeader(o: PageOptions, demos: boolean): string {
   return `<header class="site-head"><div class="in">
 <div class="brand-row"><a class="brand" href="${o.site}/">${LOGO}<span>Mattering</span></a><span class="poc">Proof of concept · no security review yet</span></div>
 <nav class="site-nav" aria-label="Site"><ul>
-<li><a href="${o.site}/#how">How it works</a></li>
+<li><a href="${o.site}/how-it-works">How it works</a></li>
 <li><a href="${GITHUB}/blob/main/docs/protocol.md">Draft standard</a></li>
 <li><a href="${o.paths.demos}"${demos ? ' aria-current="page"' : ""}>Demos</a></li>
 <li><a href="${GITHUB}">GitHub</a></li>
@@ -56,7 +56,7 @@ export function siteHeader(o: PageOptions, demos: boolean): string {
 export function siteFooter(o: PageOptions): string {
   return `<footer class="site-foot"><div class="in">
 <p>Mattering is an open SDK and draft standard for sealing data until a set time.</p>
-<ul><li><a href="${o.site}/#how">How it works</a></li><li><a href="${GITHUB}/blob/main/docs/protocol.md">Draft standard</a></li><li><a href="${GITHUB}">Source on GitHub</a></li></ul>
+<ul><li><a href="${o.site}/how-it-works">How it works</a></li><li><a href="${GITHUB}/blob/main/docs/protocol.md">Draft standard</a></li><li><a href="${GITHUB}">Source on GitHub</a></li></ul>
 </div></footer>
 </body>
 </html>
