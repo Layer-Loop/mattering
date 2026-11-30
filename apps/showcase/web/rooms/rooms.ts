@@ -226,7 +226,7 @@ function layOut(): void {
   document.getElementById("s-live")!.innerHTML = `<div id="l-top" class="top"></div><ol id="thread" class="thread" aria-live="polite"></ol><div id="l-foot" class="foot"></div>`;
   document.getElementById("s-result")!.innerHTML = `<div id="r-main"></div>
 <details id="r-trust" class="trust"><summary id="r-trust-sum"></summary><div id="r-trust-body"></div></details>
-<details class="fold"><summary>Show the conversation</summary><ol id="r-thread" class="thread full"></ol></details>
+<details class="fold"><summary>Show the rounds</summary><ol id="r-thread" class="thread full"></ol></details>
 ${WATCH ? "" : `<details class="fold"><summary>Try to cheat</summary><div id="r-cheats"></div></details>
 <div class="again"><button type="button" class="primary" data-action="start">Run it again</button></div>`}`;
 }

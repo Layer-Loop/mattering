@@ -36,6 +36,7 @@ import {
   generateKeyPair,
   isRecipient,
   issueMandate,
+  TERM_SHEET_FORMAT,
   assertTermSheet,
   mandateProblem,
   prepareBid,
@@ -390,7 +391,10 @@ export class Session {
         sheetTerms = { item, sheet, sheetHash: termSheetHash(sheet) };
       }
       const item = sheetTerms.item ?? text(t.item, "terms.item");
-      const sheet: SheetTerms = sheetTerms.sheet ? { sheet: sheetTerms.sheet, sheetHash: sheetTerms.sheetHash! } : {};
+      // Every session opens with a term sheet: given only an item, the sheet is the item alone. Its hash is in every
+      // round's policy all the same, so what is being sold cannot change once anyone has joined.
+      const given = sheetTerms.sheet ?? ({ format: TERM_SHEET_FORMAT, title: item } as TermSheet);
+      const sheet: SheetTerms = { sheet: given, sheetHash: sheetTerms.sheetHash ?? termSheetHash(given) };
       let terms: AuctionTerms | NegotiationTerms;
       if (auction) {
         const minBid = whole(t.minBid, "terms.minBid", 0, 1e12);
