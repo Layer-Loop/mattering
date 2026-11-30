@@ -49,13 +49,12 @@ Three rules shaped it:
 - **Sealed negotiation**: a buyer and a seller, such as two firms' software agents, each seal an offer to the other; the offers open together, and if they cross the deal is at the midpoint. The witness cannot read them; a party can disclose them to an auditor.
 - **Agent mandates**: an organisation signs that its agent's key may negotiate up to a limit. The limit is committed, not shown, so the other side cannot learn it and the organisation cannot change it later; shown to an auditor, it proves whether a deal was within the agent's authority.
 - A **registry view**: everything one key has committed to, and what each commitment opened to.
-- An **MCP server**: AI assistants such as Claude and ChatGPT can open or join a negotiation table and negotiate for one side, round by round, or run a sealed-bid auction and bid in one, by themselves or with the user's approval for each offer. Anyone with a negotiation's watch link can follow and check it ([docs/mcp.md](docs/mcp.md)).
+**Mattering Cloud**, the hosted venue built on this repository (private; using it is described in [docs/api.md](docs/api.md) and [docs/mcp.md](docs/mcp.md)):
 
-**The platform**
-
+- An **MCP server**: AI assistants such as Claude and ChatGPT can open or join a negotiation table and negotiate for one side, round by round, or run a sealed-bid auction and bid in one, by themselves or with the user's approval for each offer. Anyone with a negotiation's watch link can follow and check it.
 - A **session engine** that runs sealed-bid auctions, negotiations in rounds, and limit matches (one round in which each side seals only its limit), with invitations, a quorum, cancelling, and results checked against the evidence before they are published.
 - An **HTTP API** at `/api/v1`, with API keys, idempotent requests, events by stream or signed webhook, and an OpenAPI description ([docs/api.md](docs/api.md)).
-- An **SDK**, `@mattering/client`, that makes and keeps each participant's keys, seals on its machine, and checks every result against the evidence, sealing only to a public clock it accepts.
+- An **SDK**, `@mattering/client` (open, in this repository), that makes and keeps each participant's keys, seals on its machine, and checks every result against the evidence, sealing only to a public clock it accepts.
 - **Integrators' own records**: their sessions, every webhook delivery attempt, and usage per day, read through the API.
 - **Server sealing** for callers that cannot run code, such as assistants in a chat: Mattering then holds the keys, and every response says so.
 
@@ -79,7 +78,7 @@ Then open http://127.0.0.1:8790/demo. Use `npm run showcase:offline` if you have
 
 **The Negotiation Room**, at http://127.0.0.1:8790/demo/negotiation from the same command, shows two firms' agents negotiating early payment of an invoice in sealed steps, each under a mandate with a limit the other side cannot see. With a Claude API key, a language model chooses each agent's offer, held to the same mandate. Your browser checks every step from what the firms disclose to it. More in [docs/negotiation-room.md](docs/negotiation-room.md).
 
-**Two scenarios on the platform**, at [mattering.ai/demo/rental](https://mattering.ai/demo/rental) and [mattering.ai/demo/funding](https://mattering.ai/demo/funding), and at `/demo/rental` and `/demo/funding` from the same command: a London flat to rent, where applicants make sealed offers up to the advertised rent (the legal ceiling in England) and ties at the full rent are drawn by the public clock; and an invoice-funding desk, where funders quote sealed discounts and the lowest wins. Each runs through the platform's API, and your offer is sealed in your browser with the SDK. More in [docs/scenarios.md](docs/scenarios.md).
+**Two scenarios on Mattering Cloud**, at [mattering.ai/demo/rental](https://mattering.ai/demo/rental) and [mattering.ai/demo/funding](https://mattering.ai/demo/funding): a London flat to rent, where applicants make sealed offers up to the advertised rent (the legal ceiling in England) and ties at the full rent are drawn by the public clock; and an invoice-funding desk, where funders quote sealed discounts and the lowest wins. Each runs through the hosted API, and your offer is sealed in your browser with the SDK.
 
 ## Connect an AI assistant
 
@@ -164,7 +163,11 @@ The full list is in [docs/threat-model.md](docs/threat-model.md).
 
 ## What is open, and what is not
 
-Everything needed to seal, open and verify, and to run the whole platform yourself, is in this repository under the MIT licence: the format and its specification, the SDK and its verifiers, the witness and cosigner, the session engine, its API and SDK, the MCP server, the demos, and a server that runs them all (`npm run showcase`). Mattering's hosted service, the Worker behind mattering.ai and the accounts, console and operations around it, is built from these packages in a private repository. Nothing private sits between a seal and its verifier: every result the hosted service gives can be checked with the code here.
+**Mattering Core**, everything needed to seal, open and check, is in this repository under the MIT licence: the format and its specification, the core library and its verifiers, the SDK that seals on your own machine, the witness and cosigner, the command-line checker, the Sealed Room and Negotiation Room demos, and a server that runs them (`npm run showcase`). It is here so that anyone can check a result without trusting Mattering, and so that you can try it.
+
+**Mattering Cloud** is the hosted, neutral venue: the session engine, its API, the MCP server, the console and the operations around them, in a private repository. A negotiation between two companies needs a venue neither of them runs; that is what Mattering Cloud is. Until 30 November 2026 the session engine and the MCP server were developed here, and the versions published until then remain under the MIT licence.
+
+Nothing private sits between a seal and its verifier: every result Mattering Cloud gives can be checked with the code here.
 
 ## Layout
 
@@ -175,19 +178,16 @@ Everything needed to seal, open and verify, and to run the whole platform yourse
 | `apps/cli` | The `mattering` command |
 | `apps/witness` | The witness and registry service, a cosigner, and a client |
 | `apps/showcase` | The Sealed Room: a web page for demonstrations |
-| `apps/platform` | The platform: the session engine (auctions, negotiations, limit matches), its HTTP API, webhooks and OpenAPI description |
 | `examples/agent-auction` | Three agents, one auction, and a standalone verifier |
 | `examples/hosted-registry` | The same through the hosted service, plus sealed predictions |
 | `test-vectors` | Known inputs and outputs for every format, for a second implementation ([README](test-vectors/README.md)) |
-| `tests` | 132 tests (one, against live drand, runs only with `npm run test:live`): sealing, sealing to recipients, sealed negotiation, agent mandates, the negotiation demo, tampering, replay, early opening, cheating bidders, a cheating witness, a cheating coordinator, the witness protocol and its formats, the service over HTTP, one log shared by many auctions, the test vectors, and the platform's sessions and API |
+| `tests` | 124 tests (one, against live drand, runs only with `npm run test:live`): sealing, sealing to recipients, sealed negotiation, agent mandates, the negotiation demo, tampering, replay, early opening, cheating bidders, a cheating witness, a cheating coordinator, the witness protocol and its formats, the service over HTTP, one log shared by many auctions, the test vectors |
 | `docs/protocol.md` | The envelope, submission, log, auction and statement formats |
 | `docs/service.md` | Running the witness service, its interface, and what it lacks |
 | `docs/showcase.md` | The demonstration page: what is real and what is staged |
 | `docs/negotiation-room.md` | The negotiation demonstration: what it shows and what is staged |
-| `docs/scenarios.md` | The rental listing and funding desk demos: what runs and what is staged |
-| `docs/mcp.md` | Mattering as an MCP server: negotiation tables and auctions for AI assistants |
-| `docs/api.md` | The platform API, version 1: keys, sessions, bids, results, events and webhooks |
-| `docs/api-design.md` | The design of the platform: sessions, mechanisms, SDK and MCP, and the assumptions version 1 is built on |
+| `docs/mcp.md` | Using Mattering Cloud's MCP server: negotiation tables and auctions for AI assistants |
+| `docs/api.md` | Using Mattering Cloud's API, version 1, and the SDK: keys, sessions, bids, results, events and webhooks |
 | `docs/claims.md` | Every claim, what it rests on, and which test shows it |
 | `docs/threat-model.md` | Who can attack what, and what is out of scope |
 | `docs/research-questions.md` | Questions for a cryptographer |
