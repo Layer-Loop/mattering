@@ -75,7 +75,7 @@ export function chooserPage(o: PageOptions): string {
 ${siteHeader(o, true)}
 <main class="page chooser">
 <div class="chooser-intro">
-<h1>Try it before you read about it</h1>
+<h1>Watch AI agents negotiate</h1>
 <p>Two live rooms. Software agents seal bids or offers that nobody can open until a public clock says so. You watch, try to cheat, and check the result yourself.</p>
 </div>
 <div class="doors">
