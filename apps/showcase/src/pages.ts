@@ -47,7 +47,7 @@ export function head(o: PageOptions, title: string, description: string, extra =
 
 export function siteHeader(o: PageOptions, demos: boolean): string {
   return `<header class="site-head"><div class="in">
-<div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><span class="poc">Proof of concept · no security review yet</span></div>
+<div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><a class="poc" href="${o.site}/built-and-coming">Public preview</a></div>
 <nav class="site-nav" aria-label="Main"><ul>
 <li><a href="${o.site}/how-it-works">How it works</a></li>
 <li><a href="${o.paths.demos}"${demos ? ' aria-current="page"' : ""}>Demos</a></li>
