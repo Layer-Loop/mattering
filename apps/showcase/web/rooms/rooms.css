@@ -47,24 +47,45 @@ button:disabled { cursor: default; opacity: 0.45; }
 .brand { display: block; text-decoration: none; color: var(--ink); }
 .brand svg { display: block; height: 32px; width: auto; }
 .poc { padding: 4px 8px; border-radius: 4px; background: var(--amber-bg); color: var(--amber-ink); font: 400 12px/16px var(--mono); letter-spacing: 0.04em; text-decoration: none; white-space: nowrap; }
-.site-nav { display: flex; align-items: center; gap: 24px; }
+.site-nav { display: flex; align-items: center; gap: 24px; margin-left: auto; }
+/* The nav is a popover so that phones can open it from the menu button; on wider screens it is an ordinary row */
+.site-nav[popover] { position: static; inset: auto; width: auto; height: auto; margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 .site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 24px; font-size: 15px; }
 .site-nav a { color: var(--soft); text-decoration: none; white-space: nowrap; line-height: 1.55; }
 .site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--ink); }
 .site-nav a[aria-current="page"] { font-weight: 600; }
-.site-nav a.nav-button { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 16px; border-radius: 6px; border: 1px solid var(--btn); background: var(--btn); color: var(--btn-ink); font: 600 15px/1 var(--sans); }
-.site-nav a.nav-button:hover { color: var(--btn-ink); opacity: 0.88; }
+.header-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.menu-button { display: none; }
+a.nav-button { display: inline-flex; text-decoration: none; white-space: nowrap; align-items: center; min-height: 44px; padding: 9px 16px; border-radius: 6px; border: 1px solid var(--btn); background: var(--btn); color: var(--btn-ink); font: 600 15px/1 var(--sans); }
+a.nav-button:hover { color: var(--btn-ink); opacity: 0.88; }
 @media (max-width: 1060px) {
-  .site-nav, .site-nav ul { gap: 16px; }
+  .site-nav, .site-nav ul, .site-head .in { gap: 16px; }
 }
-/* Narrow screens: the nav is the way between pages, so it stays, as a scrolling row under the logo */
+/* Narrow screens: the links fold into a menu under the header; "Try the demo" stays in view */
 @media (max-width: 860px) {
-  .site-head .in { flex-wrap: wrap; gap: 10px 16px; position: relative; }
-  .site-nav { width: 100%; }
-  .site-nav ul { overflow-x: auto; gap: 18px; padding: 2px 0 4px; }
-  .site-nav ul a { display: inline-block; flex: none; }
-  .site-nav a.nav-button { position: absolute; top: 0; right: max(4vw, 20px); min-height: 36px; padding: 6px 14px; }
+  a.nav-button { min-height: 36px; padding: 6px 14px; }
+  .menu-button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+  .menu-button:hover { background: var(--grid); }
+  .menu-button path { transition: transform 0.15s ease, opacity 0.15s ease; transform-box: view-box; transform-origin: 10px 10px; }
+  .site-head:has(.site-nav:popover-open) .menu-button .l1 { transform: translateY(4.5px) rotate(45deg); }
+  .site-head:has(.site-nav:popover-open) .menu-button .l2 { opacity: 0; }
+  .site-head:has(.site-nav:popover-open) .menu-button .l3 { transform: translateY(-4.5px) rotate(-45deg); }
+  .site-nav[popover]:not(:popover-open) { display: none; }
+  .site-nav[popover]:popover-open { position: fixed; inset: 69px 0 auto 0; margin: 0; display: block; padding: 4px max(4vw, 20px) 12px; background: var(--paper); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12); max-height: calc(100dvh - 69px); overflow-y: auto; }
+  .site-nav[popover]:popover-open ul { flex-direction: column; gap: 0; }
+  .site-nav[popover]:popover-open li + li { border-top: 1px solid var(--line); }
+  .site-nav[popover]:popover-open a { display: block; padding: 13px 0; font-size: 17px; color: var(--ink); }
 }
+/* Browsers without popovers keep the links as a scrolling row under the logo */
+@supports not selector(:popover-open) {
+  @media (max-width: 860px) {
+    .menu-button { display: none; }
+    .site-head .in { flex-wrap: wrap; gap: 10px 16px; }
+    .site-nav, .site-nav[popover] { display: flex; order: 3; width: 100%; margin: 0; }
+    .site-nav ul { overflow-x: auto; gap: 18px; padding: 2px 0 4px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .menu-button path { transition: none; } }
 @media (max-width: 560px) {
   .brand-row { gap: 10px; }
   .poc { font-size: 11px; padding: 3px 6px; }
