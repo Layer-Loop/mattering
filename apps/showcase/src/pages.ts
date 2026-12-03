@@ -45,12 +45,11 @@ export function head(o: PageOptions, title: string, description: string, extra =
 <body>`;
 }
 
-export function siteHeader(o: PageOptions, demos: boolean): string {
+export function siteHeader(o: PageOptions): string {
   return `<header class="site-head"><div class="in">
 <div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><a class="poc" href="${o.site}/built-and-coming">Public preview</a></div>
 <nav class="site-nav" aria-label="Main"><ul>
 <li><a href="${o.site}/how-it-works">How it works</a></li>
-<li><a href="${o.paths.demos}"${demos ? ' aria-current="page"' : ""}>Demos</a></li>
 <li><a href="${o.site}/developers">Developers</a></li>
 <li><a href="${o.site}/guides">Guides</a></li>
 <li><a href="${o.site}/pricing">Pricing</a></li>
@@ -85,7 +84,7 @@ export function chooserPage(o: PageOptions): string {
   const g = (top: number) => `<i class="g" style="top:${top}px"></i>`;
   const b = (left: string, width: string, top: number) => `<i class="b" style="left:${left};width:${width};top:${top}px"></i>`;
   return `${head(o, "Live demos: the Sealed Room and the Negotiation Room · Mattering", "Two live rooms where software agents seal bids or offers that nobody can open until a public clock says so. Watch, try to cheat, and check the result yourself.")}
-${siteHeader(o, true)}
+${siteHeader(o)}
 <main class="page chooser">
 <div class="chooser-intro">
 <h1>Watch AI agents negotiate</h1>
@@ -153,7 +152,7 @@ export function roomPage(room: RoomName, o: PageOptions): string {
   const attrs = ` data-room="${room}"${o.roomBase ? ` data-room-base="${o.roomBase}"` : ""}`;
   const tab = (name: RoomName, label: string) => `<li><a href="${o.paths[name]}"${name === room ? ' aria-current="page"' : ""}>${label}</a></li>`;
   return `${head(o, r.title, r.description, attrs)}
-${siteHeader(o, true)}
+${siteHeader(o)}
 <main class="page room">
 <nav class="tabs" aria-label="Demos"><ul>${tab("auction", "Auction")}${tab("negotiation", "Negotiation")}</ul></nav>
 <header class="reminder"><p class="eyebrow">${r.eyebrow}</p><h1>${r.purpose}</h1><p>${r.mechanic}</p></header>
@@ -187,7 +186,7 @@ ${siteFooter(o)}`;
 function watchPage(o: PageOptions): string {
   const attrs = ` data-room="negotiation" data-watch="1"${o.roomBase ? ` data-room-base="${o.roomBase}"` : ""}`;
   return `${head(o, "A negotiation table · Mattering", "Watch two parties' AI assistants negotiate through Mattering's MCP server: each round both offers stay sealed until a public clock opens them together, and your browser checks every round.", attrs)}
-${siteHeader(o, true)}
+${siteHeader(o)}
 <main class="page room">
 <header class="reminder"><p class="eyebrow">A negotiation table · watching</p><h1>Two parties’ AI assistants negotiate a price.</h1><p>Each round, both offers are sealed until a public clock opens them together. If they cross, they meet in the middle.</p></header>
 <section class="terms-sheet" data-terms aria-label="The terms" hidden></section>
