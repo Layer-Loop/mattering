@@ -48,13 +48,14 @@ export function head(o: PageOptions, title: string, description: string, extra =
 export function siteHeader(o: PageOptions): string {
   return `<header class="site-head"><div class="in">
 <div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><a class="poc" href="${o.site}/built-and-coming">Public preview</a></div>
-<nav class="site-nav" aria-label="Main"><ul>
+<nav class="site-nav" id="site-nav" aria-label="Main" popover><ul>
 <li><a href="${o.site}/how-it-works">How it works</a></li>
 <li><a href="${o.site}/developers">Developers</a></li>
 <li><a href="${o.site}/guides">Guides</a></li>
 <li><a href="${o.site}/pricing">Pricing</a></li>
 <li><a href="${GITHUB}">GitHub</a></li>
-</ul><a class="nav-button" href="${o.paths.negotiation}">Try the demo</a></nav>
+</ul></nav>
+<div class="header-actions"><a class="nav-button" href="${o.paths.negotiation}">Try the demo</a><button class="menu-button" type="button" popovertarget="site-nav" aria-label="Menu"><svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="l1" d="M3 5.5h14"/><path class="l2" d="M3 10h14"/><path class="l3" d="M3 14.5h14"/></g></svg></button></div>
 </div></header>`;
 }
 
