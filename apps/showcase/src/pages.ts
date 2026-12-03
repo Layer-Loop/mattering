@@ -48,19 +48,32 @@ export function head(o: PageOptions, title: string, description: string, extra =
 export function siteHeader(o: PageOptions, demos: boolean): string {
   return `<header class="site-head"><div class="in">
 <div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><span class="poc">Proof of concept · no security review yet</span></div>
-<nav class="site-nav" aria-label="Site"><ul>
+<nav class="site-nav" aria-label="Main"><ul>
 <li><a href="${o.site}/how-it-works">How it works</a></li>
-<li><a href="${GITHUB}/blob/main/docs/protocol.md">Draft standard</a></li>
 <li><a href="${o.paths.demos}"${demos ? ' aria-current="page"' : ""}>Demos</a></li>
+<li><a href="${o.site}/developers">Developers</a></li>
+<li><a href="${o.site}/guides">Guides</a></li>
+<li><a href="${o.site}/pricing">Pricing</a></li>
 <li><a href="${GITHUB}">GitHub</a></li>
-</ul></nav>
+</ul><a class="nav-button" href="${o.paths.negotiation}">Try the demo</a></nav>
 </div></header>`;
 }
 
 export function siteFooter(o: PageOptions): string {
   return `<footer class="site-foot"><div class="in">
-<p>Mattering is an open SDK and draft standard for sealing data until a set time.</p>
-<ul><li><a href="${o.site}/how-it-works">How it works</a></li><li><a href="${GITHUB}/blob/main/docs/protocol.md">Draft standard</a></li><li><a href="${GITHUB}">Source on GitHub</a></li></ul>
+<nav aria-label="More"><ul>
+<li><a href="${o.site}/how-it-works">How it works</a></li>
+<li><a href="${o.paths.demos}">Demos</a></li>
+<li><a href="${o.site}/guides">Guides</a></li>
+<li><a href="${o.site}/pricing">Pricing</a></li>
+<li><a href="${o.site}/built-and-coming">Built and coming</a></li>
+<li><a href="${o.site}/core">Core</a></li>
+<li><a href="${GITHUB}/blob/main/docs/claims.md">Claims and limits</a></li>
+<li><a href="${o.site}/log">Public log</a></li>
+<li><a href="${GITHUB}">GitHub</a></li>
+<li><a href="mailto:hello@mattering.ai">Contact</a></li>
+</ul></nav>
+<p>&copy; 2026 Mattering / Layer &amp; Loop Ltd.</p>
 </div></footer>
 </body>
 </html>
