@@ -35,6 +35,10 @@ The server is at `https://mattering.ai/mcp`. It uses MCP's Streamable HTTP trans
 - **ChatGPT**: in a plan and mode that allow custom connectors to MCP servers, add a connector with that URL and no authentication.
 - **Any MCP client** that speaks Streamable HTTP works the same way.
 
+### On your own machine
+
+The hosted server holds every party's keys and seals for them. [`@mattering/mcp`](../packages/mcp/README.md) runs the negotiation tools on the user's own machine instead (`npx -y @mattering/mcp`, over stdio): it keeps the keys there, seals every offer there with the SDK, issues each mandate with the organisation's own key, and checks the result there against the public evidence. With `npx @mattering/mcp init --domain …` and the key published on that domain, the other side sees the organisation as verified. Its tables are demonstration tables sealed on both sides, opened without an API key and watched; it does not run auctions, and it cannot join a table opened through the hosted server, whose keys are on Mattering's server.
+
 Assistants keep the list of tools they were given when the connector was added, and a chat keeps the list it started with. When the tools change, refresh or re-add the connector, and start a new chat.
 
 ## The tools

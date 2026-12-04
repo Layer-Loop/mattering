@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2024"
+    ],
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": false,
+    "rootDir": "src",
+    "outDir": "../../.npm/mcp/dist",
+    "paths": {
+      "@mattering/core": [
+        "../../.npm/core/dist/index.d.ts"
+      ],
+      "@mattering/core/negotiation": [
+        "../../.npm/core/dist/negotiation.d.ts"
+      ],
+      "@mattering/core/recipients": [
+        "../../.npm/core/dist/recipient-seal.d.ts"
+      ],
+      "@mattering/core/drand-http": [
+        "../../.npm/core/dist/drand-http.d.ts"
+      ],
+      "@mattering/core/testing": [
+        "../../.npm/core/dist/testing.d.ts"
+      ],
+      "@mattering/client": [
+        "../../.npm/client/dist/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src"
+  ]
+}

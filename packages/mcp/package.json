@@ -10,7 +10,7 @@
     "mattering-mcp": "./src/bin.ts"
   },
   "dependencies": {
-    "@mattering/client": "0.2.0",
+    "@mattering/client": "0.3.0",
     "@mattering/core": "0.2.0"
   },
   "license": "MIT"
