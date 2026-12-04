@@ -1,12 +1,25 @@
 # Changes
 
-The npm packages, `@mattering/core` and `@mattering/client`, released together. Proof of concept, not security reviewed.
+The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
-## Unreleased
+## 0.3.0 (client) and 0.1.0 (mcp), December 2026
 
-**`@mattering/client`**
+`@mattering/core` is unchanged, at 0.2.0.
+
+**`@mattering/client` 0.3.0**
 
 - `approvals.request`, `approvals.get`, `approvals.list` and `approvals.wait`, for Mattering Cloud's approvals; `join(code, { approval })`. With an API key, `join` now sends it, so the venue knows which company's agent is joining and applies its policy.
+- `join(code, { label })`: the name this side goes by, where the invitation left it open.
+- `SessionView.watch`: a negotiation anyone with its id may watch.
+- `Participant.refresh()`: the session now, having disclosed an opened round's file keys if the session is waiting for this side, for callers that poll in their own loop.
+
+**`@mattering/mcp` 0.1.0**, first release
+
+- An MCP server on the user's own machine (`npx -y @mattering/mcp`, stdio) with the negotiation tools: keys kept there, every offer sealed there with the SDK, each mandate issued with the organisation's own key, and the result checked there.
+- `init --name … [--domain …]` makes the organisation key in `~/.mattering` and prints what to publish on the domain; `check` asks the domain.
+- Negotiations only. Its tables are demonstration tables sealed on both sides and watched.
+
+Needs the platform as deployed on mattering.ai from 4 December 2026 (keyless demonstration tables and the approvals API).
 
 ## 0.2.0, 1 December 2026
 

@@ -1,21 +1,20 @@
 /**
- * Builds @mattering/core and @mattering/client as they would be published to
- * npm, packs them, and checks the packed tarballs work in an empty project:
+ * Builds @mattering/core, @mattering/client and @mattering/mcp as they would
+ * be published to npm, packs them, and checks the packed tarballs work in an
+ * empty project:
  *
  *   npm run pack
  *
- * Writes `.npm/core/` and `.npm/client/` (the packages) and
- * `.npm/mattering-core-<version>.tgz` and `.npm/mattering-client-<version>.tgz`.
+ * Writes `.npm/<package>/` and `.npm/mattering-<package>-<version>.tgz` for
+ * each.
  * In this repository the workspace uses the TypeScript source directly; only
  * the published copies are compiled. Core is built first: the client is
  * compiled against core's published declarations, as an installed copy sees
- * them. Publishing is a separate, deliberate step, core first:
- *
- *   npm publish .npm/core --access public
- *   npm publish .npm/client --access public
+ * them, and the MCP server against both. Publishing is a separate, deliberate
+ * step, in that order, of the versions not yet on npm: the last lines say which.
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +26,8 @@ interface Spec {
   dir: string;
   description: string;
   keywords: string[];
+  /** Node.js only: no "sideEffects: false" promise, and its command-line tools. */
+  node?: boolean;
 }
 const SPECS: Spec[] = [
   {
@@ -39,6 +40,12 @@ const SPECS: Spec[] = [
     description: "The SDK for Mattering's platform: sealed negotiations and sealed-bid auctions between agents, sealed on your own machine and checked against the public evidence. Proof of concept, not security reviewed.",
     keywords: ["ai-agents", "agent-to-agent", "negotiation", "sealed-bid", "auction", "drand", "verifiable"],
   },
+  {
+    dir: "mcp",
+    description: "Mattering's MCP server on your own machine: your assistant negotiates sealed offers for you, with your keys kept here and your organisation verified by its domain. Proof of concept, not security reviewed.",
+    keywords: ["mcp", "model-context-protocol", "ai-agents", "negotiation", "sealed-bid", "claude", "verifiable"],
+    node: true,
+  },
 ];
 
 mkdirSync(join(root, ".npm"), { recursive: true });
@@ -48,7 +55,7 @@ const versions: Record<string, string> = {};
 for (const spec of SPECS) {
   const source = join(root, "packages", spec.dir);
   const out = join(root, ".npm", spec.dir);
-  const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { name: string; version: string; exports: Record<string, string>; dependencies: Record<string, string> };
+  const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { name: string; version: string; exports: Record<string, string>; bin?: Record<string, string>; dependencies: Record<string, string> };
   versions[manifest.name] = manifest.version;
 
   rmSync(out, { recursive: true, force: true });
@@ -60,6 +67,7 @@ for (const spec of SPECS) {
     const base = file.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, "");
     exports[entry] = { types: `${base}.d.ts`, default: `${base}.js` };
   }
+  const bin = manifest.bin ? Object.fromEntries(Object.entries(manifest.bin).map(([name, file]) => [name, file.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js")])) : undefined;
   // Workspace packages are pinned to the exact version being published with them.
   const dependencies = Object.fromEntries(Object.entries(manifest.dependencies).map(([name, range]) => [name, versions[name] ?? range]));
   const published = {
@@ -74,8 +82,9 @@ for (const spec of SPECS) {
     bugs: "https://github.com/Layer-Loop/mattering/issues",
     type: "module",
     engines: { node: ">=22" },
-    sideEffects: false,
+    ...(spec.node ? {} : { sideEffects: false }),
     exports,
+    ...(bin ? { bin } : {}),
     files: ["dist", "README.md", "LICENSE"],
     dependencies,
   };
@@ -92,7 +101,7 @@ for (const spec of SPECS) {
 const trial = mkdtempSync(join(tmpdir(), "mattering-trial-"));
 try {
   writeFileSync(join(trial, "package.json"), JSON.stringify({ name: "trial", private: true, type: "module" }));
-  run("npm", ["install", "--silent", "--no-audit", "--no-fund", tarballs.core!, tarballs.client!], trial);
+  run("npm", ["install", "--silent", "--no-audit", "--no-fund", tarballs.core!, tarballs.client!, tarballs.mcp!], trial);
   writeFileSync(
     join(trial, "core.mjs"),
     `import { seal, open, verifyEnvelope, MatteringError, termSheetHash } from "@mattering/core";
@@ -142,6 +151,16 @@ console.log("client: worked out an auction's winner from its evidence, and refus
 `,
   );
   console.log(run("node", ["client.mjs"], trial).trim());
+  // The MCP server's command: an organisation key made in a private folder, and an MCP session on stdio.
+  const home = join(trial, "home");
+  const mcp = (args: string[], input?: string): string => execFileSync(join(trial, "node_modules", ".bin", "mattering-mcp"), args, { cwd: trial, encoding: "utf8", input, env: { ...process.env, MATTERING_HOME: home }, stdio: ["pipe", "pipe", "pipe"] });
+  const published = JSON.parse(mcp(["init", "--name", "Trial Supplies", "--domain", "trial.example"])) as { format: string; domain: string; keys: string[] };
+  if (published.format !== "mattering.organisation/1" || published.domain !== "trial.example" || !/^[0-9a-f]{64}$/.test(published.keys[0] ?? "")) throw new Error("mcp init: " + JSON.stringify(published));
+  if ((statSync(join(home, "organisation.json")).mode & 0o077) !== 0) throw new Error("mcp init: the organisation key is readable by others");
+  const replies = mcp([], [{ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "trial", version: "0" } } }, { jsonrpc: "2.0", id: 2, method: "tools/list" }].map((m) => JSON.stringify(m)).join("\n") + "\n").trim().split("\n").map((line) => JSON.parse(line) as { id: number; result: { serverInfo?: { name: string }; tools?: { name: string }[] } });
+  const tools = replies.find((r) => r.id === 2)?.result.tools?.map((t) => t.name) ?? [];
+  if (replies.find((r) => r.id === 1)?.result.serverInfo?.name !== "mattering-local" || !tools.includes("start_negotiation") || !tools.includes("make_offer")) throw new Error("mcp serve: " + JSON.stringify(replies));
+  console.log(`mcp: made an organisation key readable only by its owner, and served ${tools.length} tools over stdio`);
   // The types resolve for a TypeScript user too.
   writeFileSync(
     join(trial, "types.ts"),
@@ -153,4 +172,18 @@ console.log("client: worked out an auction's winner from its evidence, and refus
 } finally {
   rmSync(trial, { recursive: true, force: true });
 }
-console.log(`\nReady to publish, core first:\n  npm publish .npm/core --access public\n  npm publish .npm/client --access public`);
+// Which of these versions npm already has: those are skipped, and the rest published in this order.
+const onNpm = (name: string, version: string): boolean | undefined => {
+  try {
+    return execFileSync("npm", ["view", `${name}@${version}`, "version"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_loglevel: "error" } }).trim() === version;
+  } catch (error) {
+    // npm answers "not found" (E404) with an error: anything else, such as no network, is not known.
+    return /E404/.test(String((error as { stderr?: string }).stderr ?? "")) ? false : undefined;
+  }
+};
+const lines = SPECS.map((spec) => {
+  const name = `@mattering/${spec.dir}`;
+  const already = onNpm(name, versions[name]!);
+  return already === true ? `  (${name}@${versions[name]} is already on npm: skip it)` : `  npm publish .npm/${spec.dir} --access public${already === undefined ? `   (couldn't ask npm whether ${versions[name]} is there)` : ""}`;
+});
+console.log(`\nReady to publish, in this order:\n${lines.join("\n")}`);

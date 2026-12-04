@@ -50,6 +50,8 @@ const session = await desk.sessions.create({
 const result = await session.result();  // opens the bids with the desk's key and publishes the result
 ```
 
+With Mattering Cloud's approvals, a person at your company signs off what its agent may agree before it joins: `approvals.request(invitation, { limit })`, then `approvals.wait(id)`, then `join(invitation, { approval: id })`.
+
 `secrets()` and `resume()` pick a session up again in another process. The full guide, including negotiations, limit matches, events and webhooks, is in [docs/api.md](https://github.com/Layer-Loop/mattering/blob/main/docs/api.md). The hosted API is an invite-only sandbox for now.
 
 ## Licence
