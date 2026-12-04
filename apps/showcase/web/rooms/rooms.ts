@@ -95,8 +95,20 @@ const list = (items: string[]): string => (items.length < 2 ? items.join("") : `
 const LOCK = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>`;
 /** A verified organisation, beside its agent's name: the domain that publishes its key. A placeholder until the badge's own design. */
 const CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+/** A firm whose domain publishes its organisation key: its domain, with a check. Not called "verified": that word is the deal's. */
 const verifiedBadge = (domain: string | undefined): string =>
-  domain ? ` <span class="verified" title="${esc(domain)} publishes this organisation’s key, checked when its agent joined">${CHECK}Verified<span class="domain"> · ${esc(domain)}</span></span>` : "";
+  domain ? ` <span class="firm-domain" title="${esc(domain)} publishes this organisation’s key, checked when its agent joined"><span class="sr">Organisation checked: </span>${CHECK}${esc(domain)}</span>` : "";
+
+/**
+ * "Verified on Mattering": shown only once this browser has checked the whole
+ * record and every check passed, and linking to those checks. The wordmark is
+ * the page's own, as drawn in its header. If a check fails, "Not verified".
+ */
+function dealBadge(ok: boolean): string {
+  if (!ok) return `<a class="deal-badge failed" href="#r-trust" data-action="open-trust"><span class="tick" aria-hidden="true">✗</span><span class="on">Not verified</span></a>`;
+  const wordmark = (document.querySelector(".brand svg")?.outerHTML ?? "").replaceAll("wordmark-tt", "badge-tt");
+  return `<a class="deal-badge" href="#r-trust" data-action="open-trust" aria-label="Verified on Mattering: every check passed in this browser. Show the checks."><span class="tick" aria-hidden="true">${CHECK}</span><span class="on">Verified on</span>${wordmark ? `<span class="wordmark">${wordmark}</span>` : "<span class=\"on\">Mattering</span>"}</a>`;
+}
 const OPEN = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 7.5-2"></path></svg>`;
 
 // --- what every room shares ---------------------------------------------------------
@@ -231,6 +243,7 @@ function patch(id: string, html: string): boolean {
 function layOut(): void {
   document.getElementById("s-live")!.innerHTML = `<div id="l-top" class="top"></div><ol id="thread" class="thread" aria-live="polite"></ol><div id="l-foot" class="foot"></div>`;
   document.getElementById("s-result")!.innerHTML = `<div id="r-main"></div>
+<div id="r-badge" class="badge-row"></div>
 <details id="r-trust" class="trust"><summary id="r-trust-sum"></summary><div id="r-trust-body"></div></details>
 <details class="fold"><summary>Show the rounds</summary><ol id="r-thread" class="thread full"></ol></details>
 ${WATCH ? "" : `<details class="fold"><summary>Try to cheat</summary><div id="r-cheats"></div></details>
@@ -259,6 +272,7 @@ function trust(runId: number): void {
   const ok = done && passed === total;
   patch("r-trust-sum", done ? `<span class="mark ${ok ? "ok" : "no"}">${ok ? "✓" : "✗"}</span> Checked in your browser: ${ok ? `all ${total} checks passed` : `${total - passed} of ${total} checks failed`}` : checks.error ? `<span class="mark no">!</span> ${esc(checks.error)}` : '<span class="mark">…</span> Checking in your browser');
   document.getElementById("r-trust")!.classList.toggle("failed", !!done && !ok);
+  patch("r-badge", done ? dealBadge(!!ok) : "");
   patch(
     "r-trust-body",
     done
@@ -1084,6 +1098,14 @@ document.addEventListener("click", (event) => {
         cheatBusy.delete(id);
         draw();
       });
+  } else if (action === "open-trust") {
+    event.preventDefault();
+    const trust = document.getElementById("r-trust") as HTMLDetailsElement | null;
+    if (trust) {
+      trust.open = true;
+      trust.scrollIntoView({ behavior: "smooth", block: "start" });
+      trust.querySelector("summary")?.focus();
+    }
   } else if (action === "check") {
     runChecks();
   } else if (action === "download") {
