@@ -91,6 +91,8 @@ export interface SessionView {
   terms: Record<string, unknown>;
   confidentiality: "organiser" | "parties" | "public";
   sealing: "client" | "server";
+  /** Negotiations: anyone with the session id may watch it, and see each round's offers once they open. */
+  watch?: boolean;
   trust: string;
   round?: { round: number; policyHash: string; closesAt: string; opensAt: string; bids: number };
   you?: {
@@ -184,6 +186,8 @@ export interface OrganiserSecrets {
 }
 
 export interface JoinOptions {
+  /** The name this participant goes by in the session, where the organiser's invitation left it open. One short line. */
+  label?: string;
   /**
    * Negotiations: this side's limit. Server-sealed: required; the server
    * issues the mandate and holds it. Client-sealed with `organisation`: a
@@ -395,6 +399,7 @@ export class Mattering {
         }
       }
     }
+    if (options.label !== undefined) body.label = options.label;
     if (options.approval) body.approval = options.approval;
     // With your company's key, the venue knows it is your company's agent and applies your policy.
     const joined = await this.request<{ token: string; participant: { role: string } }>("POST", "/join", { body, auth: this.options.apiKey });
@@ -538,6 +543,16 @@ export class Participant {
       if (!(error instanceof MatteringApiError && error.code === "wrong-phase")) throw error;
     }
     return true;
+  }
+
+  /**
+   * The session now, having first disclosed an opened round's file keys if the
+   * session is waiting for this side to: for a caller that polls in its own
+   * loop rather than waiting in `next`.
+   */
+  async refresh(): Promise<SessionView> {
+    const view = await this.state();
+    return (await this.discloseIfAsked(view)) ? this.state() : view;
   }
 
   /**

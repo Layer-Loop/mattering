@@ -93,6 +93,10 @@ const mmss = (seconds: number): string => {
 };
 const list = (items: string[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const LOCK = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>`;
+/** A verified organisation, beside its agent's name: the domain that publishes its key. A placeholder until the badge's own design. */
+const CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const verifiedBadge = (domain: string | undefined): string =>
+  domain ? ` <span class="verified" title="${esc(domain)} publishes this organisation’s key, checked when its agent joined">${CHECK}Verified<span class="domain"> · ${esc(domain)}</span></span>` : "";
 const OPEN = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 7.5-2"></path></svg>`;
 
 // --- what every room shares ---------------------------------------------------------
@@ -186,15 +190,17 @@ interface Bubble {
   quote?: boolean;
   small?: string;
   fresh?: boolean;
+  /** The agent's organisation is verified: the domain that publishes its key. */
+  verified?: string;
 }
 function bubble(b: Bubble): string {
   const body = b.sealed
     ? `<p class="lock">${LOCK}<span>Sealed</span></p>${b.text ? `<p class="sub">${esc(b.text)}</p>` : ""}`
     : `<p class="amount">${OPEN}<span>${esc(b.amount ?? "")}</span>${b.tag ? `<em class="tag ${b.tag.kind}">${esc(b.tag.text)}</em>` : ""}</p>${b.text ? `<p class="words">${b.quote ? `“${esc(b.text)}”` : esc(b.text)}</p>` : ""}`;
-  return `<li class="msg ${b.side}"><span class="avatar ${b.tone}" aria-hidden="true">${esc(b.avatar)}</span><div class="bubble${b.sealed ? " sealed" : " opened"}${b.fresh ? " fresh" : ""}"><p class="who">${esc(b.who)}${b.small ? ` <span>${esc(b.small)}</span>` : ""}</p>${body}</div></li>`;
+  return `<li class="msg ${b.side}"><span class="avatar ${b.tone}" aria-hidden="true">${esc(b.avatar)}</span><div class="bubble${b.sealed ? " sealed" : " opened"}${b.fresh ? " fresh" : ""}"><p class="who">${esc(b.who)}${verifiedBadge(b.verified)}${b.small ? ` <span>${esc(b.small)}</span>` : ""}</p>${body}</div></li>`;
 }
-function typing(side: "left" | "right", who: string, avatar: string, tone: string, at: number): Msg {
-  return { at, html: `<li class="msg ${side}"><span class="avatar ${tone}" aria-hidden="true">${esc(avatar)}</span><div class="bubble typing"><p class="who">${esc(who)}</p><p class="dots" aria-label="deciding"><i></i><i></i><i></i></p></div></li>` };
+function typing(side: "left" | "right", who: string, avatar: string, tone: string, at: number, verified?: string): Msg {
+  return { at, html: `<li class="msg ${side}"><span class="avatar ${tone}" aria-hidden="true">${esc(avatar)}</span><div class="bubble typing"><p class="who">${esc(who)}${verifiedBadge(verified)}</p><p class="dots" aria-label="deciding"><i></i><i></i><i></i></p></div></li>` };
 }
 function system(at: number, text: string, kind = ""): Msg {
   return { at, html: `<li class="system ${kind}"><p>${text}</p></li>` };
@@ -622,7 +628,7 @@ namespace Negotiation {
     run: Run | null;
     /** Present when watching a negotiation table run by two parties' own assistants. */
     table?: { id: string; terms: { item: string; unit: string; minPrice: number; maxPrice: number; rounds: number; sheet?: Record<string, any>; sheetHash?: string }; waiting: boolean; ended?: string | null } | null;
-    firms?: Record<Side, { organisation: string; agent: string; domain?: string }>;
+    firms?: Record<Side, { organisation: string; agent: string; domain?: string; verified?: ShownOrganisation }>;
     /** The Negotiation Room's own term sheet. */
     terms?: { sheet: Record<string, any>; sheetHash: string };
   }
@@ -648,6 +654,11 @@ namespace Negotiation {
   let shownRun: number | undefined;
 
   const key = (runId: number, step: number): string => `${runId}:${step}`;
+  /** The domain a side's organisation was verified by, as the server checked it when its agent joined. */
+  const verifiedDomain = (side: Side): string | undefined => {
+    const shown = state?.firms?.[side]?.verified ?? state?.run?.organisations?.[side] ?? undefined;
+    return shown?.verified ? shown.domain : undefined;
+  };
   const currentChain = (): NegotiationResult | undefined => (chain?.runId === state?.run?.id ? chain?.result : undefined);
   const startOf = (run: Run): number => run.startedAt ?? (run.steps[0] ? run.steps[0].closeAt - 15_000 : now());
   const judgedOf = (run: Run, step: number): Judged | undefined => judged.get(key(run.id, step));
@@ -826,11 +837,12 @@ namespace Negotiation {
         const w = WHO[side];
         const at = s.sealedAt?.[side] ?? seen.get(`${run.id}:${s.step}:${side}`);
         if (!s.submitted?.[side] || at === undefined) {
-          if (s.phase === "open") out.push(typing(w.side, w.agent, w.avatar, w.tone, Number.MAX_SAFE_INTEGER - 10 + (side === "buyer" ? 0 : 1)));
+          if (s.phase === "open") out.push(typing(w.side, w.agent, w.avatar, w.tone, Number.MAX_SAFE_INTEGER - 10 + (side === "buyer" ? 0 : 1), verifiedDomain(side)));
           continue;
         }
         const offer = offerOf(run, s.step, side);
-        const b = { side: w.side, who: w.agent, avatar: w.avatar, tone: w.tone };
+        const domain = verifiedDomain(side);
+        const b = { side: w.side, who: w.agent, avatar: w.avatar, tone: w.tone, ...(domain ? { verified: domain } : {}) };
         if (!offer || offer.price === undefined) out.push({ at, html: bubble({ ...b, sealed: true, ...(s.phase === "released" ? { text: "Opening…" } : {}) }) });
         else {
           const said = words(run, s, side);

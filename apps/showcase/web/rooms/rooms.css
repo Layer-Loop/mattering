@@ -171,6 +171,9 @@ main.room { max-width: 680px; gap: 16px; }
 .bubble p { margin: 0; }
 .bubble .who { font-size: 13px; font-weight: 700; color: var(--soft); }
 .bubble .who span { font-weight: 400; }
+.bubble .who .verified { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 8px 1px 6px; border-radius: 999px; background: var(--teal-bg); color: var(--teal-ink); font-size: 12px; font-weight: 700; vertical-align: 1px; }
+.bubble .who .verified .domain { font-weight: 400; margin: 0; }
+@media (max-width: 560px) { .bubble .who .verified .domain { display: none; } }
 .bubble.sealed { background: var(--amber-bg); }
 .bubble .lock { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--amber-ink); }
 .bubble .sub { font-size: 14px; color: var(--amber-ink); }
