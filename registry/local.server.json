@@ -1,0 +1,41 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.mattering/mcp",
+  "title": "Mattering, on your own machine",
+  "description": "Your assistant negotiates sealed offers with another party's agent. Keys and limits stay with you.",
+  "websiteUrl": "https://mattering.ai/developers",
+  "repository": {
+    "url": "https://github.com/Layer-Loop/mattering",
+    "source": "github",
+    "subfolder": "packages/mcp"
+  },
+  "version": "0.1.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@mattering/mcp",
+      "version": "0.1.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "MATTERING_HOME",
+          "description": "Folder for your organisation key and negotiations. Default: ~/.mattering",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "filepath"
+        },
+        {
+          "name": "MATTERING_API",
+          "description": "Mattering's API. Default: https://mattering.ai/api/v1",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
