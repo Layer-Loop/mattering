@@ -55,7 +55,7 @@ const versions: Record<string, string> = {};
 for (const spec of SPECS) {
   const source = join(root, "packages", spec.dir);
   const out = join(root, ".npm", spec.dir);
-  const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { name: string; version: string; exports: Record<string, string>; bin?: Record<string, string>; dependencies: Record<string, string> };
+  const manifest = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { name: string; mcpName?: string; version: string; exports: Record<string, string>; bin?: Record<string, string>; dependencies: Record<string, string> };
   versions[manifest.name] = manifest.version;
 
   rmSync(out, { recursive: true, force: true });
@@ -72,6 +72,8 @@ for (const spec of SPECS) {
   const dependencies = Object.fromEntries(Object.entries(manifest.dependencies).map(([name, range]) => [name, versions[name] ?? range]));
   const published = {
     name: manifest.name,
+    // The MCP Registry checks this against the listing's name (registry/local.server.json).
+    ...(manifest.mcpName ? { mcpName: manifest.mcpName } : {}),
     version: manifest.version,
     description: spec.description,
     keywords: spec.keywords,
@@ -95,6 +97,15 @@ for (const spec of SPECS) {
   const tarball = run("npm", ["pack", "--pack-destination", join(root, ".npm"), "--silent"], out).trim().split("\n").at(-1)!;
   tarballs[spec.dir] = join(root, ".npm", tarball);
   console.log(`packed ${tarballs[spec.dir]}`);
+}
+
+// The MCP Registry listing must name the package and version being published, and the package must carry the listing's name.
+{
+  const listing = JSON.parse(readFileSync(join(root, "registry", "local.server.json"), "utf8")) as { name: string; version: string; packages: { identifier: string; version: string }[] };
+  const packed = JSON.parse(readFileSync(join(root, ".npm", "mcp", "package.json"), "utf8")) as { name: string; mcpName?: string; version: string };
+  const entry = listing.packages.find((p) => p.identifier === packed.name);
+  if (packed.mcpName !== listing.name || !entry || entry.version !== packed.version || listing.version !== packed.version) throw new Error(`registry/local.server.json does not match ${packed.name}@${packed.version} (mcpName ${packed.mcpName})`);
+  console.log(`registry: ${listing.name} lists ${packed.name}@${packed.version}`);
 }
 
 // Install both tarballs into an empty project and use them, as a stranger would.

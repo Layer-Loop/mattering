@@ -2,6 +2,14 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## 0.1.1 (mcp), December 2026
+
+`@mattering/core` (0.2.0) and `@mattering/client` (0.3.0) are unchanged.
+
+**`@mattering/mcp` 0.1.1**
+
+- `mcpName` (`ai.mattering/mcp`) in its package manifest, for its listing in the official MCP Registry ([`registry/`](registry/README.md)). No change in behaviour.
+
 ## 0.3.0 (client) and 0.1.0 (mcp), December 2026
 
 `@mattering/core` is unchanged, at 0.2.0.
