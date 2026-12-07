@@ -605,10 +605,8 @@ export class Participant {
    */
   async offer(price: number, choices?: TermChoices): Promise<Record<string, unknown>> {
     const view = await this.state();
-    if (view.sealing === "server") {
-      if (choices) throw new MatteringApiError("invalid", "priced options need a negotiation sealed on your side", 400);
-      return this.post("/bids", { price });
-    }
+    // Server-sealed: the server holds the keys, seals, and checks the limit on the adjusted price.
+    if (view.sealing === "server") return this.post("/bids", { price, ...(choices ? { options: choices } : {}) });
     const policy = (await this.policy(view)) as NegotiationPolicy;
     const keys = generateKeyPair(this.saved.signingKey!);
     if (policy.rule !== "midpoint-then-options") {
