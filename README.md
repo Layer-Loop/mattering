@@ -115,6 +115,10 @@ claude mcp add mattering-local -- npx -y @mattering/mcp
 
 Setup, including how to have the other side see your organisation as verified, is in [packages/mcp/README.md](packages/mcp/README.md).
 
+This server is also listed on Glama:
+
+[![Mattering MCP server](https://glama.ai/mcp/servers/Layer-Loop/mattering/badges/score.svg)](https://glama.ai/mcp/servers/Layer-Loop/mattering)
+
 ## Try it
 
 Needs Node.js 22 or later.
