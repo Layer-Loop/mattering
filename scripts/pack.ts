@@ -67,7 +67,7 @@ for (const spec of SPECS) {
     const base = file.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, "");
     exports[entry] = { types: `${base}.d.ts`, default: `${base}.js` };
   }
-  const bin = manifest.bin ? Object.fromEntries(Object.entries(manifest.bin).map(([name, file]) => [name, file.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js")])) : undefined;
+  const bin = manifest.bin ? Object.fromEntries(Object.entries(manifest.bin).map(([name, file]) => [name, file.replace(/^\.\/src\//, "dist/").replace(/\.ts$/, ".js")])) : undefined;
   // Workspace packages are pinned to the exact version being published with them.
   const dependencies = Object.fromEntries(Object.entries(manifest.dependencies).map(([name, range]) => [name, versions[name] ?? range]));
   const published = {
