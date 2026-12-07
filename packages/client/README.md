@@ -37,6 +37,29 @@ const result = await seller.result();
 const checked = await seller.verify(); // { ok, outcome, matchesReported }
 ```
 
+## Priced options
+
+Where the seller has priced its options (a discount for paying early, a lower price at volume), only the base price is negotiated and the buyer chooses:
+
+```ts
+import { Mattering, priceTable } from "@mattering/client";
+import { generateKeyPair } from "@mattering/core";
+
+const mattering = new Mattering();
+const { sheet, hash } = await mattering.terms("inv_…");   // checked against its hash, before joining
+priceTable(sheet!, 830);                                   // every combination and its adjusted price, cheapest first
+
+const buyer = await mattering.join("inv_…", {
+  limit: 800,
+  organisation: { keys: generateKeyPair(), name: "Harrow Supplies" },
+  expectTermSheet: hash,
+});
+await buyer.next();
+await buyer.offer(830, { payment: "net-7", delivery: "standard", quantity: "1000" }); // 780 after the options: within 800
+```
+
+The buyer's limit is checked against its adjusted price, and the seller's against the lowest its base could become, before anything is sealed. `verify()` gives the deal's adjusted price and the choices it is on.
+
 ## Run an auction as its organiser
 
 ```ts

@@ -16,6 +16,9 @@
  * - the terms: a session's term sheet is checked against its hash on joining
  *   and pinned, and every round's policy must name that same sheet, so the
  *   terms cannot change under a participant once it has joined;
+ * - priced options: where the seller has priced its options (a version 2
+ *   sheet), a buyer's choices are sealed with its offer, and each side's
+ *   limit is checked here against the adjusted price before anything is sent;
  * - the result: `verify` works it out from the log's evidence with
  *   `@mattering/core` and says whether it matches what the server reported.
  *
@@ -24,13 +27,16 @@
  */
 import {
   QUICKNET,
+  adjustedPrice,
   generateKeyPair,
   issueMandate,
+  lowestAdjustedPrice,
   prepareBid,
   sameBeacon,
   termSheetHash,
   termSheetProblem,
   verifyAuction,
+  type AdjustedPrice,
   type AuctionInputs,
   type BeaconInfo,
   type KeyPair,
@@ -39,6 +45,7 @@ import {
   type NegotiationPolicy,
   type SealedAuctionPolicy,
   type Side,
+  type TermChoices,
   type TermSheet,
   type VerifierPolicy,
 } from "@mattering/core";
@@ -46,6 +53,26 @@ import { discloseStep, prepareOffer, verifyNegotiation, withFileKeys, type StepI
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo } from "@mattering/core/recipients";
 
 export const DEFAULT_BASE_URL = "https://mattering.ai/api/v1";
+
+export { adjustedPrice, lowestAdjustedPrice };
+export type { AdjustedPrice, TermChoices };
+
+/** The choice each option term defaults to: the one the base price assumes. Empty if the sheet has no options. */
+export function defaultChoices(sheet: TermSheet): TermChoices {
+  return Object.fromEntries((sheet.options ?? []).map((o) => [o.term, o.default])) as TermChoices;
+}
+
+/**
+ * Every combination of a version 2 sheet's choices, with what it makes of
+ * this base price, cheapest first: what a buyer would pay, and what a seller
+ * could receive, before either commits to a base.
+ */
+export function priceTable(sheet: TermSheet, basePrice: number): { choices: TermChoices; adjusted: AdjustedPrice }[] {
+  let combinations: TermChoices[] = [{}];
+  for (const option of sheet.options ?? []) combinations = combinations.flatMap((c) => option.choices.map((choice) => ({ ...c, [option.term]: choice.id })));
+  if (!sheet.options?.length) return [];
+  return combinations.map((choices) => ({ choices, adjusted: adjustedPrice(sheet, basePrice, choices) })).sort((a, b) => a.adjusted.price - b.adjusted.price);
+}
 
 export interface MatteringOptions {
   /** An integrator's API key. Needed to create sessions and to act as their organiser; not to join one. */
@@ -139,7 +166,21 @@ export interface Verification {
   /** The evidence checks out and every bid in it could be judged. */
   ok: boolean;
   /** What the evidence gives, worked out here. */
-  outcome?: { winner: { submitter: string; amount: number } | null; reserveMet?: boolean } | { deal: boolean; price?: number; round: number; reason?: string };
+  outcome?:
+    | { winner: { submitter: string; amount: number } | null; reserveMet?: boolean }
+    | {
+        deal: boolean;
+        /** The deal's unit price: with priced options, the adjusted price. */
+        price?: number;
+        round: number;
+        reason?: string;
+        /** Priced options: the midpoint base price, the buyer's choices, the adjustments added up, and whether the seller's floor set the price. */
+        basePrice?: number;
+        options?: TermChoices;
+        basisPoints?: number;
+        perUnit?: number;
+        atFloor?: boolean;
+      };
   /** Whether the server's reported outcome says the same. Undefined if there was nothing to compare. */
   matchesReported?: boolean;
   /** Why it is not ok, in a line. */
@@ -406,6 +447,18 @@ export class Mattering {
     return new Participant(this, { ...secrets, token: joined.token, role: joined.participant.role }, before);
   }
 
+  /**
+   * A session's term sheet before joining, checked against the hash the
+   * session states: what an offer would be for, and, where the seller has
+   * priced options, the prices to weigh (`priceTable`). Joining with
+   * `expectTermSheet: hash` then refuses any other terms.
+   */
+  async terms(invitation: string): Promise<{ sheet?: TermSheet; hash?: string }> {
+    const view = await this.request<SessionView>("GET", `/sessions/${sessionOf(invitation)}`);
+    const hash = sheetOf(view);
+    return hash ? { sheet: (view.terms as { sheet: TermSheet }).sheet, hash } : {};
+  }
+
   /** Pick up a participant's session from its secrets. */
   resume(secrets: ParticipantSecrets): Participant;
   /** Pick up an organiser's session from its secrets. Needs the API key. */
@@ -437,10 +490,13 @@ export class Mattering {
       return { ok: true, outcome, ...terms, ...(said ? { matchesReported: (said.winner?.amount ?? null) === (outcome.winner?.amount ?? null) && said.reserveMet === outcome.reserveMet } : {}) };
     }
     if (!bundle.fileKeys) return { ok: false, problem: "no file keys: only the parties, or those they disclose to, can open the offers" };
-    const result = await verifyNegotiation(bundle.rounds as StepInputs[], withFileKeys(bundle.fileKeys), this.verifier);
+    // The sheet goes with every round: under priced options it sets the deal's price.
+    const rounds = (bundle.rounds as StepInputs[]).map((r) => (bundle.termSheet ? { ...r, termSheet: bundle.termSheet } : r));
+    const result = await verifyNegotiation(rounds, withFileKeys(bundle.fileKeys), this.verifier);
     if (!result.ok || !result.outcome) return { ok: false, problem: result.problem ?? "the evidence does not check out" };
     const o = result.outcome;
-    const outcome = o.deal ? { deal: true, price: o.price, round: o.step } : { deal: false, round: o.step, reason: o.reason };
+    const priced = o.deal && o.basePrice !== undefined ? { basePrice: o.basePrice, options: o.options!, basisPoints: o.basisPoints!, perUnit: o.perUnit!, atFloor: o.atFloor! } : {};
+    const outcome: { deal: boolean; price?: number; round: number; reason?: string } = o.deal ? { deal: true, price: o.price, round: o.step, ...priced } : { deal: false, round: o.step, reason: o.reason };
     const said = reported as { deal?: boolean; price?: number; round?: number } | null | undefined;
     return { ok: true, outcome, ...terms, ...(said ? { matchesReported: said.deal === outcome.deal && said.round === outcome.round && (said.price ?? null) === (outcome.price ?? null) } : {}) };
   }
@@ -524,12 +580,44 @@ export class Participant {
     return this.post("/bids", policy.recipients.length ? await prepareBidTo(policy, amount, keys) : await prepareBid(policy, amount, keys));
   }
 
-  /** Seal an offer (negotiations) for the current round and submit it. Refused here first if beyond this side's mandate. */
-  async offer(price: number): Promise<Record<string, unknown>> {
+  /**
+   * The term sheet this participant joined on, checked again against the hash
+   * it pinned. Undefined if the session has none.
+   */
+  async terms(): Promise<TermSheet | undefined> {
+    return this.sheet(await this.state());
+  }
+
+  private sheet(view: SessionView): TermSheet | undefined {
+    if (sheetOf(view) !== this.saved.termSheet) throw new MatteringApiError("untrusted-terms", "the session now shows other terms than the ones this participant joined on", 0);
+    return (view.terms as { sheet?: TermSheet }).sheet;
+  }
+
+  /**
+   * Seal an offer (negotiations) for the current round and submit it. Refused
+   * here first if beyond this side's mandate.
+   *
+   * Where the seller has priced options (rule `midpoint-then-options`),
+   * `price` is the base price, and the buyer names one choice for every option
+   * term (`defaultChoices(sheet)` gives the ones the base assumes). The buyer's
+   * limit is checked against the adjusted price; the seller's, which names no
+   * choices, against the lowest the buyer's choices could make it.
+   */
+  async offer(price: number, choices?: TermChoices): Promise<Record<string, unknown>> {
     const view = await this.state();
-    if (view.sealing === "server") return this.post("/bids", { price });
+    if (view.sealing === "server") {
+      if (choices) throw new MatteringApiError("invalid", "priced options need a negotiation sealed on your side", 400);
+      return this.post("/bids", { price });
+    }
     const policy = (await this.policy(view)) as NegotiationPolicy;
-    return this.post("/bids", await prepareOffer(policy, this.role as Side, price, generateKeyPair(this.saved.signingKey!), this.saved.opening));
+    const keys = generateKeyPair(this.saved.signingKey!);
+    if (policy.rule !== "midpoint-then-options") {
+      if (choices) throw new MatteringApiError("invalid", "this negotiation's rule takes no options", 400);
+      return this.post("/bids", await prepareOffer(policy, this.role as Side, price, keys, this.saved.opening));
+    }
+    const termSheet = this.sheet(view);
+    if (!termSheet) throw new MatteringApiError("untrusted-terms", "the session's rule needs a term sheet, and it shows none", 0);
+    return this.post("/bids", await prepareOffer(policy, this.role as Side, price, keys, this.saved.opening, { termSheet, ...(choices ? { choices } : {}) }));
   }
 
   /** Disclose the opened round's file keys, if the session is waiting for a side to. Harmless if the other side got there first. */
