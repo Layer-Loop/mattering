@@ -409,4 +409,57 @@ async function witnessWorld(name: string) {
     adjusted: cases.map((c) => ({ ...c, expected: adjustedPrice(sheet, c.basePrice, c.choices) })),
     lowestAdjusted: { basePrice: 820, expected: lowestAdjustedPrice(sheet, 820) },
   });
+
+  // A negotiation step under the midpoint-then-options rule, with both sides' mandates.
+  const { clock, cosigner, service } = await witnessWorld("priced-negotiation");
+  const buyerOrg = generateKeyPair(secret("priced buyer organisation"));
+  const sellerOrg = generateKeyPair(secret("priced seller organisation"));
+  const buyer = { signer: generateKeyPair(secret("priced buyer agent")), box: alice };
+  const seller = { signer: generateKeyPair(secret("priced seller agent")), box: bob };
+  const buyerMandate = issueMandate(buyerOrg, { organisationName: "Harrow Supplies", agent: buyer.signer.publicKey, side: "buyer", unit: "GBP pence", limit: 800, expires: 4_000_000_000 });
+  const sellerMandate = issueMandate(sellerOrg, { organisationName: "Bolt Fixings", agent: seller.signer.publicKey, side: "seller", unit: "GBP pence", limit: 750, expires: 4_000_000_000 });
+  const policy: NegotiationPolicy = {
+    format: NEGOTIATION_POLICY_FORMAT,
+    negotiationId: "test-vector-B-112-repeat",
+    step: 1,
+    previous: "",
+    item: sheet.title,
+    unit: "GBP pence",
+    minPrice: 600,
+    maxPrice: 1_000,
+    buyer: { signer: buyer.signer.publicKey, recipient: buyer.box.recipient, mandate: buyerMandate.mandate },
+    seller: { signer: seller.signer.publicKey, recipient: seller.box.recipient, mandate: sellerMandate.mandate },
+    rule: "midpoint-then-options",
+    beacon: beacon.info,
+    closeRound: 100,
+    releaseRound: 110,
+    witness: service.publicKey,
+    origin: service.origin,
+    logFrom: 0,
+    cosigners: [cosigner.vkey],
+    cosignerThreshold: 1,
+    termSheet: termSheetHash(sheet),
+  };
+  await service.registerPolicy(policy);
+  const bid = await prepareOffer(policy, "buyer", 830, buyer.signer, buyerMandate.opening, { termSheet: sheet, choices: cases[0]!.choices });
+  const ask = await prepareOffer(policy, "seller", 820, seller.signer, sellerMandate.opening, { termSheet: sheet });
+  for (const offer of [bid, ask]) await service.submit(offer.submission, offer.envelope);
+  clock.advanceTo(100);
+  await service.tick();
+  clock.advanceTo(110);
+  await service.tick();
+  const evidence = (await service.evidence(negotiationPolicyHash(policy))) as unknown as StepInputs;
+  const fileKeys = await discloseStep(evidence, buyer.box.identity, testVerifier);
+  const openings = { buyer: buyerMandate.opening, seller: sellerMandate.opening };
+  const result = await verifyNegotiationStep({ ...evidence, termSheet: sheet }, withFileKeys(fileKeys), testVerifier, openings);
+  if (!result.ok) throw new Error(`the priced negotiation vector does not verify: ${JSON.stringify(result.checks)}`);
+  write("priced-negotiation.json", "One step of a sealed negotiation under the midpoint-then-options rule (protocol.md, section 9.1), with the version 2 term sheet of priced-options.json and both firms' mandates; alice is the buyer, bob the seller. The buyer's offer (version 2) names its choices; the seller's names none. Verifying with the sheet, the disclosed file keys and the openings must give the outcome below: the midpoint base price, adjusted by the buyer's choices. Without the sheet, the term-sheet check fails.", {
+    beacon: "testBeacon",
+    policyHash: negotiationPolicyHash(policy),
+    termSheet: sheet,
+    evidence,
+    fileKeys,
+    openings,
+    expected: { ok: true, outcome: result.outcome, offers: result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price, options: o.options ?? null, mandate: o.mandate, status: o.status })), checks: result.checks.map((c) => c.name) },
+  });
 }

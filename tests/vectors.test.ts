@@ -199,6 +199,18 @@ test("vectors: a negotiation step under mandates gives the recorded outcome", as
   assert.equal(outsider.offers.filter((o) => o.side).every((o) => o.status === "unresolved"), true);
 });
 
+test("vectors: a priced negotiation step gives the recorded adjusted price", async () => {
+  const v = load("priced-negotiation.json");
+  const evidence = { ...(v.evidence as StepInputs), termSheet: v.termSheet };
+  const result = await verifyNegotiationStep(evidence, withFileKeys(v.fileKeys), testPolicy, v.openings as Record<Side, MandateOpening>);
+  assert.equal(result.ok, v.expected.ok);
+  assert.deepEqual(result.outcome, v.expected.outcome);
+  assert.deepEqual(result.checks.map((c) => c.name), v.expected.checks);
+  assert.deepEqual(result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price, options: o.options ?? null, mandate: o.mandate, status: o.status })), v.expected.offers);
+  const withoutSheet = await verifyNegotiationStep(v.evidence as StepInputs, withFileKeys(v.fileKeys), testPolicy);
+  assert.equal(withoutSheet.checks.find((c) => c.name === "term-sheet")?.ok, false);
+});
+
 test("vectors: a verified organisation's file, DNS records and version 2 mandate read as recorded", () => {
   const v = load("organisation.json");
   assert.deepEqual(parseOrganisationDocument(v.wellKnownFile, v.domain), v.expectedDocument);

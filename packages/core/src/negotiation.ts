@@ -18,9 +18,11 @@ import { suppliedEnvelope } from "./auction.ts";
 import { verifyEvidence, type Evidence } from "./evidence.ts";
 import {
   OFFER_FORMAT,
+  OFFER_FORMAT_V2,
   SIDES,
   negotiationPolicyHash,
   offerContext,
+  offerFormat,
   offerRecipients,
   sideOf,
   verifySealedOffer,
@@ -32,35 +34,101 @@ import type { Check, VerifierPolicy } from "./seal.ts";
 import type { KeyPair } from "./signing.ts";
 import { signSubmission, type Submission } from "./witness.ts";
 import { withinMandate, type MandateOpening, type MandateStatus } from "./mandate.ts";
+import {
+  TERM_SHEET_FORMAT_V2,
+  adjustedPrice,
+  choicesProblem,
+  lowestAdjustedPrice,
+  termSheetProblem,
+  type TermChoices,
+  type TermSheet,
+} from "./terms.ts";
 
 export * from "./negotiation-policy.ts";
 
 /** What is sealed: one side's price for one step. */
 export interface Offer {
-  format: typeof OFFER_FORMAT;
+  format: typeof OFFER_FORMAT | typeof OFFER_FORMAT_V2;
   policyHash: string;
   side: Side;
   /** The submitting party's signing key. */
   signer: string;
+  /** Under `midpoint-then-options`, the base price: before the buyer's choices adjust it. */
   price: number;
+  /** Offer version 2, the buyer's only: one choice for every term the sheet offers options for. */
+  options?: TermChoices;
+}
+
+/** For `midpoint-then-options`: the term sheet the policy names, and the buyer's choices from it. */
+export interface PricedOptions {
+  termSheet: TermSheet;
+  /** The buyer's choices. A seller names none: it accepted every choice when it wrote the sheet. */
+  choices?: TermChoices;
+}
+
+/** Why a term sheet cannot be used under a policy's rule, or undefined if it can. */
+export function ruleSheetProblem(policy: NegotiationPolicy, sheet: TermSheet | undefined): string | undefined {
+  const problem = termSheetProblem(policy, sheet);
+  if (problem) return problem;
+  const v2 = sheet?.format === TERM_SHEET_FORMAT_V2;
+  if (policy.rule === "midpoint-then-options" && !v2) return "midpoint-then-options needs a version 2 term sheet";
+  if (policy.rule !== "midpoint-then-options" && v2) return "a version 2 term sheet needs the midpoint-then-options rule";
+  return undefined;
 }
 
 /**
  * Seal one side's offer for a step, sign its submission, and hand both to the
  * witness. Given the agent's mandate opening, it refuses an offer beyond the
  * mandate: the agent's own safeguard, which a dishonest agent can skip.
+ *
+ * Under `midpoint-then-options`, `priced` gives the term sheet and, for the
+ * buyer, its choices; `price` is the base price. The mandate's limit applies
+ * to the adjusted price: the buyer's own choices for the buyer, and for the
+ * seller, which seals before it knows the buyer's choices, the lowest price
+ * any combination can give.
  */
-export async function prepareOffer(policy: NegotiationPolicy, side: Side, price: number, signer: KeyPair, opening?: MandateOpening): Promise<{ envelope: Envelope; submission: Submission }> {
+export async function prepareOffer(
+  policy: NegotiationPolicy,
+  side: Side,
+  price: number,
+  signer: KeyPair,
+  opening?: MandateOpening,
+  priced?: PricedOptions,
+): Promise<{ envelope: Envelope; submission: Submission }> {
   const hash = negotiationPolicyHash(policy);
   if (policy[side].signer !== signer.publicKey) throw new MatteringError("POLICY", `this key is not the ${side}'s signing key`);
+  const options = policy.rule === "midpoint-then-options";
+  if (!options && priced) throw new MatteringError("POLICY", "this policy's rule takes no options");
+  if (options) {
+    if (!priced) throw new MatteringError("POLICY", "midpoint-then-options needs the term sheet");
+    const problem = ruleSheetProblem(policy, priced.termSheet);
+    if (problem) throw new MatteringError("POLICY", problem);
+    if (side === "seller" && priced.choices !== undefined) throw new MatteringError("POLICY", "a seller names no choices: it accepted every choice when it wrote the sheet");
+    if (side === "buyer") {
+      const choices = choicesProblem(priced.termSheet, priced.choices);
+      if (choices) throw new MatteringError("POLICY", `choices: ${choices}`);
+    }
+  }
   const mandate = policy[side].mandate;
-  if (mandate && opening && withinMandate(mandate, price, opening) !== "within") throw new MatteringError("POLICY", `an offer of ${price} is beyond this agent's mandate`);
-  const offer: Offer = { format: OFFER_FORMAT, policyHash: hash, side, signer: signer.publicKey, price };
+  if (mandate && opening) {
+    const checked = !options ? price : side === "buyer" ? adjustedPrice(priced!.termSheet, price, priced!.choices!).price : lowestAdjustedPrice(priced!.termSheet, price).price;
+    if (withinMandate(mandate, checked, opening) !== "within") {
+      throw new MatteringError("POLICY", options ? `an offer of ${price}, ${checked} after the options, is beyond this agent's mandate` : `an offer of ${price} is beyond this agent's mandate`);
+    }
+  }
+  const offer: Offer = {
+    format: offerFormat(policy),
+    policyHash: hash,
+    side,
+    signer: signer.publicKey,
+    price,
+    ...(options && side === "buyer" ? { options: priced!.choices! } : {}),
+  };
   const envelope = await sealTo({
     payload: canonicalBytes(offer),
     round: policy.releaseRound,
     beacon: policy.beacon,
-    context: offerContext(hash, side),
+    context: offerContext(hash, side, offerFormat(policy)),
     recipients: offerRecipients(policy),
   });
   return { envelope, submission: signSubmission({ policyHash: hash, envelopeId: envelopeId(envelope) }, signer) };
@@ -88,6 +156,12 @@ export function withFileKeys(keys: Readonly<Record<string, string>>): OfferOpene
 export interface StepInputs extends Evidence {
   policy: NegotiationPolicy;
   envelopes: ReadonlyMap<string, Envelope> | Record<string, Envelope>;
+  /**
+   * The term sheet the policy names. Required under `midpoint-then-options`,
+   * to price the buyer's choices. Optional otherwise; if given, it is checked
+   * against the policy's hash.
+   */
+  termSheet?: TermSheet;
 }
 
 export interface OfferOutcome {
@@ -106,10 +180,25 @@ export interface OfferOutcome {
   status: "valid" | "invalid" | "unresolved" | "ignored";
   reason?: string;
   price?: number;
+  /** Offer version 2: the buyer's choices. */
+  options?: TermChoices;
+}
+
+/** Under `midpoint-then-options`: how the deal's price was reached from the base price. */
+export interface PricedDeal {
+  /** The midpoint of the two base prices, rounded down. */
+  basePrice: number;
+  /** The buyer's choices, which are the deal's terms. */
+  options: TermChoices;
+  /** The chosen adjustments, added up. */
+  basisPoints: number;
+  perUnit: number;
+  /** True if the seller's floor set the price. */
+  atFloor: boolean;
 }
 
 export type StepOutcome =
-  | { deal: true; price: number; buyerOffer: number; sellerOffer: number }
+  | ({ deal: true; price: number; buyerOffer: number; sellerOffer: number } & Partial<PricedDeal>)
   | { deal: false; reason: string };
 
 export interface StepResult {
@@ -121,7 +210,7 @@ export interface StepResult {
   outcome?: StepOutcome;
 }
 
-async function judgeOffer(policy: NegotiationPolicy, hash: string, side: Side, submission: Submission, envelope: Envelope, release: Release, opener: OfferOpener, verifier: VerifierPolicy): Promise<Pick<OfferOutcome, "status" | "reason" | "price">> {
+async function judgeOffer(policy: NegotiationPolicy, hash: string, side: Side, submission: Submission, envelope: Envelope, release: Release, opener: OfferOpener, verifier: VerifierPolicy, sheet: TermSheet | undefined): Promise<Pick<OfferOutcome, "status" | "reason" | "price" | "options">> {
   const failed = verifySealedOffer(policy, submission, envelope, verifier).find((c) => !c.ok);
   if (failed) return { status: "invalid", reason: `${failed.name}${failed.detail ? `: ${failed.detail}` : ""}` };
   let payload: Uint8Array | undefined;
@@ -142,13 +231,20 @@ async function judgeOffer(policy: NegotiationPolicy, hash: string, side: Side, s
   } catch {
     return { status: "invalid", reason: "sealed payload is not a canonical offer" };
   }
-  if (offer === null || typeof offer !== "object" || Object.keys(offer).sort().join(",") !== "format,policyHash,price,side,signer" || offer.format !== OFFER_FORMAT) {
+  const priced = policy.rule === "midpoint-then-options";
+  const keys = priced && side === "buyer" ? "format,options,policyHash,price,side,signer" : "format,policyHash,price,side,signer";
+  if (offer === null || typeof offer !== "object" || Object.keys(offer).sort().join(",") !== keys || offer.format !== offerFormat(policy)) {
     return { status: "invalid", reason: "sealed payload is not an offer" };
   }
   if (offer.policyHash !== hash) return { status: "invalid", reason: "offer was sealed for a different step" };
   if (offer.side !== side || offer.signer !== submission.submitter) return { status: "invalid", reason: "offer names a different party than the one who submitted it" };
   if (!Number.isSafeInteger(offer.price) || offer.price < policy.minPrice || offer.price > policy.maxPrice) {
     return { status: "invalid", reason: `price outside ${policy.minPrice}–${policy.maxPrice} ${policy.unit}`, ...(Number.isSafeInteger(offer.price) ? { price: offer.price } : {}) };
+  }
+  if (priced && side === "buyer") {
+    const problem = choicesProblem(sheet!, offer.options);
+    if (problem) return { status: "invalid", reason: `choices: ${problem}`, price: offer.price };
+    return { status: "valid", price: offer.price, options: offer.options! };
   }
   return { status: "valid", price: offer.price };
 }
@@ -169,6 +265,14 @@ export async function verifyNegotiationStep(inputs: StepInputs, opener: OfferOpe
   const evidence = verifyEvidence(hash, inputs.policy, inputs, verifier);
   const checks: Check[] = [{ name: "policy-well-formed", ok: true }, ...evidence.checks];
   if (!evidence.ok) return { ok: false, checks, offers: [] };
+  const priced = inputs.policy.rule === "midpoint-then-options";
+  const sheet = inputs.termSheet;
+  if (priced || sheet !== undefined) {
+    // Under midpoint-then-options the sheet prices the buyer's choices, so it must be the one the policy names.
+    const problem = priced && sheet === undefined ? "midpoint-then-options needs the term sheet" : ruleSheetProblem(inputs.policy, sheet);
+    checks.push(problem ? { name: "term-sheet", ok: false, detail: problem } : { name: "term-sheet", ok: true });
+    if (problem) return { ok: false, checks, offers: [] };
+  }
 
   const offers: OfferOutcome[] = [];
   const counted = new Map<Side, OfferOutcome>();
@@ -185,10 +289,10 @@ export async function verifyNegotiationStep(inputs: StepInputs, opener: OfferOpe
     }
     const envelope = suppliedEnvelope(envelopes, submission.envelopeId);
     const outcome: OfferOutcome = envelope
-      ? { ...base, side, ...(await judgeOffer(inputs.policy, hash, side, submission, envelope, inputs.release, opener, verifier)) }
+      ? { ...base, side, ...(await judgeOffer(inputs.policy, hash, side, submission, envelope, inputs.release, opener, verifier, sheet)) }
       : { ...base, side, status: "unresolved", reason: "envelope not supplied" };
     const mandate = inputs.policy[side].mandate;
-    if (mandate && outcome.status === "valid") outcome.mandate = withinMandate(mandate, outcome.price!, openings[side]);
+    if (mandate && outcome.status === "valid" && !priced) outcome.mandate = withinMandate(mandate, outcome.price!, openings[side]);
     counted.set(side, outcome);
     offers.push(outcome);
   }
@@ -201,12 +305,31 @@ export async function verifyNegotiationStep(inputs: StepInputs, opener: OfferOpe
   checks.push({ name: "offers-judged", ok: true });
   const buyer = counted.get("buyer");
   const seller = counted.get("seller");
+  if (priced) {
+    // The limit applies to the adjusted price: the buyer's with its own choices; the
+    // seller's with the buyer's choices if there are valid ones, else the lowest any could give.
+    const buyerChoices = buyer?.status === "valid" ? buyer.options : undefined;
+    for (const o of [buyer, seller]) {
+      const mandate = o?.side ? inputs.policy[o.side].mandate : undefined;
+      if (!o || !mandate || o.status !== "valid") continue;
+      const adjusted = buyerChoices ? adjustedPrice(sheet!, o.price!, buyerChoices).price : lowestAdjustedPrice(sheet!, o.price!).price;
+      o.mandate = withinMandate(mandate, adjusted, openings[o.side!]);
+    }
+  }
   let outcome: StepOutcome;
   if (buyer?.status !== "valid") outcome = { deal: false, reason: buyer ? "the buyer's offer is invalid" : "the buyer made no offer in time" };
   else if (seller?.status !== "valid") outcome = { deal: false, reason: seller ? "the seller's offer is invalid" : "the seller made no offer in time" };
   else if (buyer.price! < seller.price!) outcome = { deal: false, reason: "the offers did not cross" };
-  // Both sides committed before seeing the other's: split the difference, rounding down.
-  else outcome = { deal: true, price: Math.floor((buyer.price! + seller.price!) / 2), buyerOffer: buyer.price!, sellerOffer: seller.price! };
+  else {
+    // Both sides committed before seeing the other's: split the difference, rounding down.
+    const midpoint = Math.floor((buyer.price! + seller.price!) / 2);
+    if (!priced) outcome = { deal: true, price: midpoint, buyerOffer: buyer.price!, sellerOffer: seller.price! };
+    else {
+      // Then the buyer's choices adjust it, as the term sheet prices them.
+      const adjusted = adjustedPrice(sheet!, midpoint, buyer.options!);
+      outcome = { deal: true, price: adjusted.price, buyerOffer: buyer.price!, sellerOffer: seller.price!, basePrice: midpoint, options: buyer.options!, basisPoints: adjusted.basisPoints, perUnit: adjusted.perUnit, atFloor: adjusted.atFloor };
+    }
+  }
   return { ok: true, checks, offers, outcome };
 }
 

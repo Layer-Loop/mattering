@@ -303,6 +303,24 @@ An offer the judge cannot open is **unresolved**, not invalid. A dishonest party
 
 What the log and cosigners add here is that both offers were in before the close and that neither can be swapped after the other is seen. What a negotiation does not give: an outsider cannot learn the outcome without a party's disclosure, and nothing stops a party from refusing to disclose.
 
+### 9.1 Priced options: the `midpoint-then-options` rule
+
+Under this rule only the base price is negotiated, as above, and the buyer chooses among options the seller has priced in a version 2 term sheet (section 10.3; design and reasons: [priced-options.md](priced-options.md)).
+
+**Policy.** `rule` is `"midpoint-then-options"`, and the policy must name a `termSheet`. Under the rule, that sheet must be a version 2 sheet; under `midpoint-if-crossed`, a version 2 sheet is refused, so that no step is settled without the prices its sheet sets. `minPrice` and `maxPrice` bound base prices.
+
+**Offer version 2**, the sealed payload:
+
+```text
+{ format: "mattering.offer/2", policyHash, side, signer, price, options }
+```
+
+The envelope's context is `{ kind: "mattering.offer/2", policyHash, side }`; a version 1 offer under this rule is refused while sealed, by its context. `price` is a base price. The **buyer's** `options` maps every option term in the sheet to one of its choice ids, and no other key; the **seller's** offer has no `options` field, since it accepted every choice when it wrote the sheet.
+
+**Judging.** The judge needs the sheet itself, and checks that its hash is the policy's `termSheet` (check `term-sheet`); without it, or with another, the step cannot be judged. Offers are valid as above, and the buyer's must also name a valid choice for every option term. If both are valid and the buyer's base price is at least the seller's, there is a deal: the base price is the midpoint, rounded down; the deal price is that base's adjusted price under the buyer's choices (section 10.3). The result records the base price, the choices, the summed basis points and per-unit amounts, whether the floor applied, and the adjusted price.
+
+**Limits** (section 10) apply to the adjusted price. Before sealing, the buyer's software checks the adjusted price of its own base with its own choices; the seller's checks the lowest adjusted price of its base, since it does not know the buyer's choices. The deal's base is never above the buyer's or below the seller's, and adjusted prices never fall as the base rises, so the deal is within what each side checked. Judged with a disclosed opening, the buyer's offer is within its mandate if the adjusted price of its base under its choices is; the seller's, if the adjusted price of its base under the buyer's choices is, or its lowest adjusted price when the buyer's offer is not valid.
+
 ## 10. Agent mandates
 
 A **mandate** is an organisation's signed statement that an agent's key may negotiate for it, on one side, in one unit, up to a limit, until a time (label `mattering/mandate/v1`, signed with the organisation's Ed25519 key):
@@ -392,7 +410,7 @@ The hash is computed as for version 1, with the same label; the `format` field t
 
 **The adjusted price.** For a base price *b* and one choice per term, the chosen `basisPoints` add up to *B* and the chosen `perUnit` amounts to *U*. The adjusted unit price is ⌊(*b* × (10000 + *B*) + 10000 × *U*) ÷ 10000⌋, computed exactly and rounded down once; never below zero; and raised to `adjustedPriceAtLeast` if it is below it (`adjustedPrice`). Because no combination reaches −100%, the adjusted price never falls as the base price rises. The **lowest adjusted price** of a base is the lowest it can become under any combination: with adjustments adding up, that takes, for each term, the choice that lowers the price most (`lowestAdjustedPrice`). It is what a seller checks its limit against, since it seals before it knows the buyer's choices.
 
-The negotiation rule that uses version 2 sheets, `midpoint-then-options`, and the offers that carry the buyer's choices, are not yet part of this protocol. Until they are, a version 2 sheet fixes terms and options as any term sheet does, and no rule applies its prices.
+The negotiation rule that applies these prices, `midpoint-then-options`, and the offers that carry the buyer's choices are in section 9.1. Priced options in sealed-bid auctions are not yet part of this protocol.
 
 ## 11. Things this design does not do
 

@@ -1,0 +1,308 @@
+{
+  "description": "One step of a sealed negotiation under the midpoint-then-options rule (protocol.md, section 9.1), with the version 2 term sheet of priced-options.json and both firms' mandates; alice is the buyer, bob the seller. The buyer's offer (version 2) names its choices; the seller's names none. Verifying with the sheet, the disclosed file keys and the openings must give the outcome below: the midpoint base price, adjusted by the buyer's choices. Without the sheet, the term-sheet check fails.",
+  "vectors": {
+    "beacon": "testBeacon",
+    "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+    "termSheet": {
+      "format": "mattering.term-sheet/2",
+      "title": "Steel bracket B-112, repeat order",
+      "product": {
+        "name": "Steel bracket B-112",
+        "identifier": "SKU 88-112-G"
+      },
+      "priceCovers": "Price per unit, VAT excluded.",
+      "options": [
+        {
+          "term": "payment",
+          "default": "net-30",
+          "choices": [
+            {
+              "id": "net-30",
+              "value": {
+                "netDays": 30
+              }
+            },
+            {
+              "id": "net-7",
+              "value": {
+                "netDays": 7
+              },
+              "adjust": {
+                "basisPoints": -200
+              }
+            },
+            {
+              "id": "on-order",
+              "value": {
+                "netDays": 0
+              },
+              "adjust": {
+                "basisPoints": -300
+              }
+            }
+          ]
+        },
+        {
+          "term": "delivery",
+          "default": "standard",
+          "choices": [
+            {
+              "id": "standard",
+              "value": {
+                "withinDays": 14
+              }
+            },
+            {
+              "id": "express",
+              "value": {
+                "withinDays": 5
+              },
+              "adjust": {
+                "perUnit": 25
+              }
+            }
+          ]
+        },
+        {
+          "term": "quantity",
+          "default": "500",
+          "choices": [
+            {
+              "id": "500",
+              "value": {
+                "units": 500
+              }
+            },
+            {
+              "id": "1000",
+              "value": {
+                "units": 1000
+              },
+              "adjust": {
+                "basisPoints": -400
+              }
+            }
+          ]
+        }
+      ],
+      "adjustedPriceAtLeast": 760
+    },
+    "evidence": {
+      "policy": {
+        "format": "mattering.negotiation-policy/1",
+        "negotiationId": "test-vector-B-112-repeat",
+        "step": 1,
+        "previous": "",
+        "item": "Steel bracket B-112, repeat order",
+        "unit": "GBP pence",
+        "minPrice": 600,
+        "maxPrice": 1000,
+        "buyer": {
+          "signer": "04e7777929834b9ca0acfb034d5d77d6393cc0da2ec2bfb6e1396dc0e551d9e5",
+          "recipient": "age105sd7j4pf4cq3ncswdl4v6k8fz5ktw52h63mtzr908eszv8d9sjqldayku",
+          "mandate": {
+            "format": "mattering.mandate/1",
+            "organisation": "2bc7fb1fd8cde497d550b30e3b31f01eaa2722ef91d73f6e16a2da940a8a4d57",
+            "organisationName": "Harrow Supplies",
+            "agent": "04e7777929834b9ca0acfb034d5d77d6393cc0da2ec2bfb6e1396dc0e551d9e5",
+            "side": "buyer",
+            "unit": "GBP pence",
+            "limit": "1635f20f486a75b035e6dd9ac62c81372d1053809629ba7b76b3ec48c0827c71",
+            "expires": 4000000000,
+            "signature": "6d5277d0a26b4408ebb546462db0099ff44496f221e88368520256bc50ab591389a79980927a21c1b0645c252133246a77c6c42ea1be3ff1ae5f34cd186c2a03"
+          }
+        },
+        "seller": {
+          "signer": "6c70d4b685a800390a45d6e77a40edb9db86276e69295b5cd903375e8fbd04b1",
+          "recipient": "age146ahsuxdwuahngs0r8vnwjsxtwtjcw0yqhdcdqzndsghvd5whukss0zfv4",
+          "mandate": {
+            "format": "mattering.mandate/1",
+            "organisation": "a43bf2adaefda9a7a278019a7de841909a20d78d46f9f76cb94902ed9cef18bf",
+            "organisationName": "Bolt Fixings",
+            "agent": "6c70d4b685a800390a45d6e77a40edb9db86276e69295b5cd903375e8fbd04b1",
+            "side": "seller",
+            "unit": "GBP pence",
+            "limit": "38adad9df65edab4ca7a3674c0a392ae4e620fed7bc1d6786baeb9297e69473d",
+            "expires": 4000000000,
+            "signature": "84910619937322edf2d926caeb2408353859a174d727a92e0f4814d4929a7ea2aae7d63b32330b41ce5bf39e416790a6fe6b31d7f8d8da7c8f61822d3b604d0d"
+          }
+        },
+        "rule": "midpoint-then-options",
+        "beacon": {
+          "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
+          "publicKey": "8eb49414c02370751fc2b2b923a993d7e6dda6e8254779466f5792fc892ffb0625e40bc46eede790f4d0b336be7e1b8505241200ddfa60d5da8a82fe184e838e438570dbf6727fc52b8df1c78b9617e2656272a8c9bbcb0147aa14daa762ee77",
+          "scheme": "bls-unchained-g1-rfc9380",
+          "genesisTime": 1,
+          "period": 1
+        },
+        "closeRound": 100,
+        "releaseRound": 110,
+        "witness": "9621be8c4257e37fde91e7b13a1b53a893b08d6aaa8b2e3694183d4582e6ed8d",
+        "origin": "priced-negotiation.example/log",
+        "logFrom": 0,
+        "cosigners": [
+          "priced-negotiation-cosigner.example+eed286f1+BOMnGmjx+1dfrdv3rQ2MFnA9K9RMSgWQgQLkQJqSmR60"
+        ],
+        "cosignerThreshold": 1,
+        "termSheet": "1e147f251188771293d9d4795cf65a044404804f61b15830d1da637c52da0025"
+      },
+      "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+      "entries": [
+        {
+          "format": "mattering.submission/1",
+          "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+          "envelopeId": "372a0aa348ec866177078a27cd8a3720644732090ee4fa85eef23b9f5add4448",
+          "submitter": "04e7777929834b9ca0acfb034d5d77d6393cc0da2ec2bfb6e1396dc0e551d9e5",
+          "signature": "aad3b34af0175d95f2fe8054f6f1639b7120dcbf350890626f978eac31097970a115005d4c804d4db05cfa3a5b3b74f480f062f43630c136e45a1399ab060201"
+        },
+        {
+          "format": "mattering.submission/1",
+          "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+          "envelopeId": "ce0aeeb8f275fcd13b82d14f89615d7fb436a3a2a3225095932a39ba020db53c",
+          "submitter": "6c70d4b685a800390a45d6e77a40edb9db86276e69295b5cd903375e8fbd04b1",
+          "signature": "5fa97c53d21a5ed487247b15670ee61e24800c08c7d537e62875153cbeaa0698a077b72d2a7f4478727ae24349593012b28f7a243744bedcc7c8f8c9f579c909"
+        },
+        {
+          "format": "mattering.close/1",
+          "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+          "observed": {
+            "round": 100,
+            "signature": "b0fe57bf43bf9bdb0f5e415164564352a5296670360a6197078581ddcadd49da0e6a96efb075fb4202baf6de37402788"
+          }
+        }
+      ],
+      "prefix": [],
+      "closing": {
+        "format": "mattering.checkpoint/1",
+        "witness": "9621be8c4257e37fde91e7b13a1b53a893b08d6aaa8b2e3694183d4582e6ed8d",
+        "size": 3,
+        "root": "7070bf73cdfaff832398d4ff34f0ac63dbba197cfa993e074900e80071d80c58",
+        "observed": {
+          "round": 100,
+          "signature": "b0fe57bf43bf9bdb0f5e415164564352a5296670360a6197078581ddcadd49da0e6a96efb075fb4202baf6de37402788"
+        },
+        "closes": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+        "signature": "86654ab34f24c6b1274a353c62e6caf5ae13cc585dee984a0d98bd1de1a6cda4f6426fefa7125b44ec253000fb8f508268f713f9f5bbf9a175de8c32bda20509"
+      },
+      "witnessed": {
+        "checkpoint": "priced-negotiation.example/log\n3\ncHC/c836/4MjmNT/NPCsY9u6GXz6mT4HSQDoAHHYDFg=\n\n— priced-negotiation.example/log 7AmtVff0urEFGHBMj7XiUQmHjAQ7eKyWDFzcXDFd7jXzcMpscNAkZWyQ57W/0ky9lwMBHrCIG8svr/tc9HmadRr2sQA=\n— priced-negotiation-cosigner.example 7tKG8QAAAAAAAABkcxGqXjWulQp+uQGbZtHLZ+6DVH9jCjj3VdU8YUf+2ejHzg/iVOcyuu2fdLoVq6+LH0V66y1bzf0gEM7BV944BQ==\n",
+        "proof": []
+      },
+      "envelopes": {
+        "372a0aa348ec866177078a27cd8a3720644732090ee4fa85eef23b9f5add4448": {
+          "format": "mattering.envelope/2",
+          "beacon": {
+            "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
+            "publicKey": "8eb49414c02370751fc2b2b923a993d7e6dda6e8254779466f5792fc892ffb0625e40bc46eede790f4d0b336be7e1b8505241200ddfa60d5da8a82fe184e838e438570dbf6727fc52b8df1c78b9617e2656272a8c9bbcb0147aa14daa762ee77",
+            "scheme": "bls-unchained-g1-rfc9380",
+            "genesisTime": 1,
+            "period": 1
+          },
+          "round": 110,
+          "context": {
+            "kind": "mattering.offer/2",
+            "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+            "side": "buyer"
+          },
+          "recipients": [
+            "age105sd7j4pf4cq3ncswdl4v6k8fz5ktw52h63mtzr908eszv8d9sjqldayku",
+            "age146ahsuxdwuahngs0r8vnwjsxtwtjcw0yqhdcdqzndsghvd5whukss0zfv4"
+          ],
+          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCnRuNXYzakhubTByc0c2ZzNhOGxvMVBpNkJ3UDREMFZZNHJWakVNRlJzaGdv\nZHNJbXJVRzcvYjNoaGFVc0xtWnMKRkw2TE5xeVBPUnFYL2t3ZVQvVGJtOUdDTDBh\nTmRMZjhsYVE4dDF5bE9KTWJPazdOenAzdXRQNzAwMDk0bGNObwo1S0dWWlNSRlgr\nTUtqSlNQZmJQb1BubHV1bUpLVGNEdkpDMTVPVXNBYVRrCi0tLSBtS1ljUUhTZVBa\nT3JEbGFTRXIrRDZxaFpWdUhEWXBjOTJnMnBRT3Zwb0ZVCqoFPKv2WwGlbDR7REfF\nU52JtSreMXSCrhJZfeMipKyGj7awr2BgsKiAs2mWBDCTSF8YqlBwfrg+6xZq/Lkw\n4801rfNDnV9hrpxNJOfGk2EeFLF2AbSXga/xn8Cpr3VPn8M7Ez2KSvK0JGCxUwis\nFYoIOPK3Y8jKZQ8RZB0fEBsWEvHp+RzNofpgp2GclNlFJqgYD4d8DvSR7GbhC7sU\nZp6RsWIgCUllFSeJvj3r9smBO35sm2cp9d5XXij74wlNudUeSiukJhhNJuMUZ/Ed\nFVbx/U/02e4GJLiSfV5VbLMJ0c5yR8T6yWeUhNxxtrL7+7DrSr7AWbmhw2FfQVhP\ns+b4Xa9nzHt0Zb91eUkOVBZf/bE20R3VfFYSopCugpJxIwugfx4gNv4DtERUKiO3\n90TUvINmxkDbwO1xLlwNuSLh7j+c14gPN1YmkWvqxquJz2qVYXiAZ+rWwvAFfswU\nxQ9VcIXBXDTdk2LBrdWDajbf41eehC+BBP6RsLBlsgX2KwoPyP/BEaKH5bi7ecZg\nc8DPihMwlkwosBD0Gpy0iXwiCaGrJ4zmhR13i9/paEFkw6Y1QKTBdgx2bifZQPBv\npwAfofmoEwqEZF3nRdpWPxGuNZWCIuQ0xp48IBK2xfHNw4gX1S2Tkwmqloz1iRDo\nK8PJ7a4GAbqvYguEvpFoSfWRrzyB0Teb3BGIqFbkrj6gq1JDfLdIs1QPdq+QAdzG\nVclHFiSQ3DKDMGMwXOI4QaQ1ksuDjvYeqa2vO2XMcN1QljYtdNbzdQQJ/8i1i/IT\nPgAqP965ffp2sWsTYl+pEWjYUcr/53YjSZ7pb+/MmgSO+8bBGrHSBOZU+feO3S22\nYnnA2H8ExcNDPnRM\n-----END AGE ENCRYPTED FILE-----\n"
+        },
+        "ce0aeeb8f275fcd13b82d14f89615d7fb436a3a2a3225095932a39ba020db53c": {
+          "format": "mattering.envelope/2",
+          "beacon": {
+            "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
+            "publicKey": "8eb49414c02370751fc2b2b923a993d7e6dda6e8254779466f5792fc892ffb0625e40bc46eede790f4d0b336be7e1b8505241200ddfa60d5da8a82fe184e838e438570dbf6727fc52b8df1c78b9617e2656272a8c9bbcb0147aa14daa762ee77",
+            "scheme": "bls-unchained-g1-rfc9380",
+            "genesisTime": 1,
+            "period": 1
+          },
+          "round": 110,
+          "context": {
+            "kind": "mattering.offer/2",
+            "policyHash": "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e",
+            "side": "seller"
+          },
+          "recipients": [
+            "age105sd7j4pf4cq3ncswdl4v6k8fz5ktw52h63mtzr908eszv8d9sjqldayku",
+            "age146ahsuxdwuahngs0r8vnwjsxtwtjcw0yqhdcdqzndsghvd5whukss0zfv4"
+          ],
+          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCnFQYUlGN0tJOVFNNU1yUVZsUldTYmVKK1BjeTExNzRvb2VWZ2x4eFF3R2JK\ncUNyMHUxUDdhaVJJZnV4ZkM3TUsKRm5tckNNSnVDa2w1REtsWnZzSk9RNHVLdm9R\ndHNaTzNUL0dhYXZZYTZScGs1Y2l5MEV1aVA3TFdSRmNuaFRJKwoxYXE0eGRLWW5n\nUEJJWUt2QTk5bk1zT1VuN1dUanRzeFVTbEgyQStHS0lJCi0tLSBmQkE4VVZmUG1G\nVmkyaTVTa0RCUkp6cStEUm0rcDFjeEFRSGVicjFhSlI4Cr5DOngYpKepj3Fs2pAJ\nFc2g2Xe0p9m3zHsdTW2RswL3n2bir79w7h0/MuV2CL0g4tLWBeWEWZ/qkGDsABS3\nAr7XwR4tcgf8FjOyYqcS2mazb3Tpa3KLMQv1hHigaypis+8quUyTrxS0coZmNF9x\nUZNfIIRra1yTBnJ5Zy+xdrQrG7Sc8XUuevQRJ/R6uXy06IyhSw+QCaowk4Ya98Rg\ncZpv7jttmb40CjVPO825Ijg7xPPNRh2xJqvskjbpUH2FSdYXH7brdX47G6j2itQ1\n0RQ73fux1/7jBA23zZ47sHBA45RcXP/YUKt6iOqORMJniOTHK+hudogl/dxj9BAE\nj5bkl7dGP8OAA8jvCQtFG2WmeKnrycR/hRPRuOR8a+nJeS8JMnC53w8heuTXT8T1\nXYMGf6n8tuGuhWYnr3nmJldpG8GUfxHfVaeqKGc4SDyu3M+QayZ5JUnPD1IGHWFY\njK2kj9GQVmxn6GovYeGqsRGmAN67VhpAEtMFCHTGMe4zL5RQBM0+e286BWCWY+VE\nS9VVsFFor1xms/Ve3uL210iL3aVv4yfW8c5O/AbsNrDKY7wpg7km/Aamq7Wkm5GJ\n9GZpvHdLwLkFI6shRXFtMaJFsdflpiOIA4Khp8tT57X/vP+m7LuOgGoIoGHJIGJt\nqC0TkBPj+qgbZVv0Po8aJNC85pLP2eWADc+6/u/Atr2CLB6UOlxtz1jeiQNFycp8\ngH4bQgfx5ZtIN04YlhUDYFiK/EyzUqs9Zn2fPmlL+bRSJMpOPEDw\n-----END AGE ENCRYPTED FILE-----\n"
+        }
+      },
+      "state": "released",
+      "release": {
+        "round": 110,
+        "signature": "b7778271678b33e4ae7b7ee862892cb2bfc5ecae4c3ed41bf1c63085428f3de75cdfe86505be207c258630352b90b61e"
+      }
+    },
+    "fileKeys": {
+      "372a0aa348ec866177078a27cd8a3720644732090ee4fa85eef23b9f5add4448": "e7bcbe060a4495110046c670134deb98",
+      "ce0aeeb8f275fcd13b82d14f89615d7fb436a3a2a3225095932a39ba020db53c": "295571287e6edf42b6140740936cf9d2"
+    },
+    "openings": {
+      "buyer": {
+        "limit": 800,
+        "blinding": "01852ad361797e345f48856d8b7f1ed29a5e289c4359e776e331817a1d5ef22e"
+      },
+      "seller": {
+        "limit": 750,
+        "blinding": "0fe7a684c113e60649a526cff64d94ec48f01f635cc234658d941e0a5f99c5ad"
+      }
+    },
+    "expected": {
+      "ok": true,
+      "outcome": {
+        "deal": true,
+        "price": 775,
+        "buyerOffer": 830,
+        "sellerOffer": 820,
+        "basePrice": 825,
+        "options": {
+          "delivery": "standard",
+          "payment": "net-7",
+          "quantity": "1000"
+        },
+        "basisPoints": -600,
+        "perUnit": 0,
+        "atFloor": false
+      },
+      "offers": [
+        {
+          "side": "buyer",
+          "price": 830,
+          "options": {
+            "delivery": "standard",
+            "payment": "net-7",
+            "quantity": "1000"
+          },
+          "mandate": "within",
+          "status": "valid"
+        },
+        {
+          "side": "seller",
+          "price": 820,
+          "options": null,
+          "mandate": "within",
+          "status": "valid"
+        }
+      ],
+      "checks": [
+        "policy-well-formed",
+        "beacon-accepted",
+        "closing-checkpoint-signed-by-witness",
+        "closing-checkpoint-is-for-this-policy",
+        "closed-at-the-close-round",
+        "closing-checkpoint-cosigned-before-release",
+        "log-matches-closing-checkpoint",
+        "closing-is-the-close-entry",
+        "closed-only-once",
+        "release-valid",
+        "term-sheet",
+        "offers-judged"
+      ]
+    }
+  }
+}
