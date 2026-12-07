@@ -20,7 +20,9 @@ import { fileURLToPath } from "node:url";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
 import {
+  adjustedPrice,
   attachmentDigest,
+  lowestAdjustedPrice,
   termSheetHash,
   type TermSheet,
   mandateProblem,
@@ -368,5 +370,43 @@ async function witnessWorld(name: string) {
     expectedHash: termSheetHash(sheet),
     attachmentText: drawing,
     withQuantity400: termSheetHash({ ...sheet, quantity: { amount: 400, unit: "units" } }),
+  });
+}
+
+// --- priced options: term sheet version 2, and the adjusted price ---------------------------------------
+{
+  const sheet: TermSheet = {
+    format: "mattering.term-sheet/2",
+    title: "Steel bracket B-112, repeat order",
+    product: { name: "Steel bracket B-112", identifier: "SKU 88-112-G" },
+    priceCovers: "Price per unit, VAT excluded.",
+    options: [
+      { term: "payment", default: "net-30", choices: [
+        { id: "net-30", value: { netDays: 30 } },
+        { id: "net-7", value: { netDays: 7 }, adjust: { basisPoints: -200 } },
+        { id: "on-order", value: { netDays: 0 }, adjust: { basisPoints: -300 } },
+      ] },
+      { term: "delivery", default: "standard", choices: [
+        { id: "standard", value: { withinDays: 14 } },
+        { id: "express", value: { withinDays: 5 }, adjust: { perUnit: 25 } },
+      ] },
+      { term: "quantity", default: "500", choices: [
+        { id: "500", value: { units: 500 } },
+        { id: "1000", value: { units: 1000 }, adjust: { basisPoints: -400 } },
+      ] },
+    ],
+    adjustedPriceAtLeast: 760,
+  };
+  const cases = [
+    { basePrice: 825, choices: { payment: "net-7", delivery: "standard", quantity: "1000" } },
+    { basePrice: 815, choices: { payment: "on-order", delivery: "standard", quantity: "1000" } },
+    { basePrice: 837, choices: { payment: "net-30", delivery: "express", quantity: "500" } },
+  ];
+  write("priced-options.json", "Priced options (protocol.md, section 10.3): a version 2 term sheet, its canonical form and hash (the same label as version 1), and adjusted prices: base x (10000 + the chosen basis points) / 10000 + the chosen per-unit amounts, computed exactly and rounded down once, never below zero, then raised to adjustedPriceAtLeast if below it. lowestAdjusted is the lowest price a base can become under any combination of choices.", {
+    sheet,
+    canonical: new TextDecoder().decode(canonicalBytes(sheet)),
+    expectedHash: termSheetHash(sheet),
+    adjusted: cases.map((c) => ({ ...c, expected: adjustedPrice(sheet, c.basePrice, c.choices) })),
+    lowestAdjusted: { basePrice: 820, expected: lowestAdjustedPrice(sheet, 820) },
   });
 }

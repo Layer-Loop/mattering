@@ -371,6 +371,29 @@ Only `format` and `title` are required. `title` is a line of at most 200 charact
 
 What it gives: every party, and anyone checking afterwards, can tell exactly which terms each offer and bid was made on, and that they did not change between joining and the result. What it does not give: any interpretation of the terms; that what is delivered matches them (Mattering cannot see a delivery; the parties, or a payment that carries the hash, can check against it); or a binding agreement. The record is non-binding, and enforcement stays with the parties, through payment or their own contract.
 
+### 10.3 Priced options
+
+A seller often prices its terms rather than reopening them: a discount for paying early, a lower price at volume, a charge for express delivery. **Term sheet version 2** carries those options, so the buyer can choose among them while only the price is negotiated (design and reasons: [priced-options.md](priced-options.md)).
+
+Version 2 (`"format": "mattering.term-sheet/2"`) is version 1 plus two fields, read as strictly:
+
+- **`options`**, required: one to three entries, each for a different term from the **term library**:
+
+  | Term | Value | Meaning |
+  | --- | --- | --- |
+  | `payment` | `{ "netDays": 0–365 }` | Payment is due this many days after the invoice |
+  | `delivery` | `{ "withinDays": 0–365 }` | Delivered at most this many days after the deal; earlier is allowed |
+  | `quantity` | `{ "units": 1 or more }` | This many units |
+
+  An entry is `{ term, default, choices }`. `choices` has two to six choices `{ id, value, adjust? }`, with distinct ids (lowercase letters, digits and hyphens, at most 32 characters) and distinct values; `default` is one of the ids. `adjust`, if present, is `{ basisPoints?, perUnit? }` with at least one of them: `basisPoints` a whole number from −5000 to 5000 (−200 is 2% off the base price), `perUnit` a whole number of minor units per unit, positive or negative. A term with choices is not also fixed in the sheet: `quantity` choices replace `quantity`, and `payment` or `delivery` choices replace the free-text field of the same name. A sheet is refused if the lowest `basisPoints` of each term add up to −10000 or less, so that no combination reaches −100%.
+- **`adjustedPriceAtLeast`**, optional: a whole number, the seller's floor.
+
+The hash is computed as for version 1, with the same label; the `format` field tells the versions apart.
+
+**The adjusted price.** For a base price *b* and one choice per term, the chosen `basisPoints` add up to *B* and the chosen `perUnit` amounts to *U*. The adjusted unit price is ⌊(*b* × (10000 + *B*) + 10000 × *U*) ÷ 10000⌋, computed exactly and rounded down once; never below zero; and raised to `adjustedPriceAtLeast` if it is below it (`adjustedPrice`). Because no combination reaches −100%, the adjusted price never falls as the base price rises. The **lowest adjusted price** of a base is the lowest it can become under any combination: with adjustments adding up, that takes, for each term, the choice that lowers the price most (`lowestAdjustedPrice`). It is what a seller checks its limit against, since it seals before it knows the buyer's choices.
+
+The negotiation rule that uses version 2 sheets, `midpoint-then-options`, and the offers that carry the buyer's choices, are not yet part of this protocol. Until they are, a version 2 sheet fixes terms and options as any term sheet does, and no rule applies its prices.
+
 ## 11. Things this design does not do
 
 - Keep a version 1 envelope secret after its release round. A version 2 envelope stays secret after it only from those who are not its recipients, and only as long as they keep it so.

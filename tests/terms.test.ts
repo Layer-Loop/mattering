@@ -10,7 +10,10 @@ import {
   NEGOTIATION_POLICY_FORMAT,
   Witness,
   attachmentDigest,
+  adjustedPrice,
   attachmentProblem,
+  choicesProblem,
+  lowestAdjustedPrice,
   generateKeyPair,
   negotiationPolicyHash,
   policyHash,
@@ -97,4 +100,117 @@ test("term sheets: policies carry the hash, and a sheet is checked against it", 
   const negotiation: NegotiationPolicy = { format: NEGOTIATION_POLICY_FORMAT, negotiationId: "n", step: 1, previous: "", item: SHEET.title, unit: "GBP", minPrice: 1, maxPrice: 100, buyer: await party(), seller: await party(), rule: "midpoint-if-crossed", ...common, termSheet: hash };
   assert.notEqual(negotiationPolicyHash(negotiation), negotiationPolicyHash({ ...negotiation, termSheet: termSheetHash({ ...SHEET, delivery: "Collected." }) }));
   assert.throws(() => negotiationPolicyHash({ ...negotiation, termSheet: "" }), /termSheet/);
+});
+
+// --- priced options: term sheet version 2 (protocol.md, section 10.3) --------------------------------
+
+export const PRICED: TermSheet = {
+  format: "mattering.term-sheet/2",
+  title: "Steel bracket B-112, repeat order",
+  product: { name: "Steel bracket B-112", identifier: "SKU 88-112-G" },
+  priceCovers: "Price per unit, VAT excluded.",
+  options: [
+    { term: "payment", default: "net-30", choices: [
+      { id: "net-30", value: { netDays: 30 } },
+      { id: "net-7", value: { netDays: 7 }, adjust: { basisPoints: -200 } },
+      { id: "on-order", value: { netDays: 0 }, adjust: { basisPoints: -300 } },
+    ] },
+    { term: "delivery", default: "standard", choices: [
+      { id: "standard", value: { withinDays: 14 } },
+      { id: "express", value: { withinDays: 5 }, adjust: { perUnit: 25 } },
+    ] },
+    { term: "quantity", default: "500", choices: [
+      { id: "500", value: { units: 500 } },
+      { id: "1000", value: { units: 1000 }, adjust: { basisPoints: -400 } },
+    ] },
+  ],
+  adjustedPriceAtLeast: 760,
+};
+
+test("priced options: a version 2 sheet carries the seller's options, read strictly", () => {
+  const hash = termSheetHash(PRICED);
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  assert.notEqual(termSheetHash({ ...PRICED, adjustedPriceAtLeast: 761 }), hash, "the floor is part of the terms");
+  const repriced = structuredClone(PRICED);
+  repriced.options![0]!.choices[1]!.adjust = { basisPoints: -150 };
+  assert.notEqual(termSheetHash(repriced), hash, "so is every adjustment");
+  const { adjustedPriceAtLeast: _floor, ...noFloor } = PRICED;
+  assert.match(termSheetHash(noFloor), /^[0-9a-f]{64}$/, "the floor is optional");
+
+  const withOptions = (options: unknown) => ({ ...PRICED, options });
+  const payment = PRICED.options![0]!;
+  const bad: unknown[] = [
+    { ...SHEET, options: PRICED.options }, // options are version 2 only
+    { ...SHEET, adjustedPriceAtLeast: 1 },
+    { format: "mattering.term-sheet/2", title: "No options" }, // version 2 requires them
+    withOptions([]),
+    withOptions([payment, payment]),
+    withOptions([{ ...payment, term: "colour" }]),
+    { ...PRICED, quantity: { amount: 500, unit: "units" } }, // quantity has choices, so it is not also fixed
+    { ...PRICED, payment: "30 days." },
+    withOptions([{ ...payment, choices: [payment.choices[0]] }]),
+    withOptions([{ ...payment, choices: [...payment.choices, ...payment.choices.slice(0, 1)] }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "net-30b", value: { netDays: 30 } }] }]),
+    withOptions([{ ...payment, default: "net-60" }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "Net 7", value: { netDays: 7 } }] }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "net-400", value: { netDays: 400 } }] }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "net-7", value: { days: 7 } }] }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "net-7", value: { netDays: 7 }, adjust: {} }] }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "net-7", value: { netDays: 7 }, adjust: { basisPoints: -5001 } }] }]),
+    withOptions([{ ...payment, choices: [payment.choices[0], { id: "net-7", value: { netDays: 7 }, adjust: { basisPoints: 1.5 } }] }]),
+    { ...PRICED, adjustedPriceAtLeast: -1 },
+  ];
+  for (const b of bad) assert.throws(() => termSheetHash(b as TermSheet), /term sheet/, JSON.stringify(b).slice(0, 120));
+
+  // Every combination stays above -100%, so the adjusted price always rises with the base price.
+  const cut = (term: "payment" | "delivery", bp: number, a: string, b: string) => ({
+    term, default: a, choices: [{ id: a, value: term === "payment" ? { netDays: 30 } : { withinDays: 14 } }, { id: b, value: term === "payment" ? { netDays: 0 } : { withinDays: 1 }, adjust: { basisPoints: bp } }],
+  });
+  assert.throws(() => termSheetHash(withOptions([cut("payment", -5000, "a", "b"), cut("delivery", -5000, "c", "d")]) as TermSheet), /above -10000/);
+  assert.match(termSheetHash(withOptions([cut("payment", -5000, "a", "b"), cut("delivery", -4999, "c", "d")]) as TermSheet), /^[0-9a-f]{64}$/);
+});
+
+test("priced options: the adjusted price, as in the worked examples", () => {
+  // Two discounts: net 7 (-200) and 1,000 units (-400) on a base of 825: 775.5, rounded down.
+  assert.deepEqual(adjustedPrice(PRICED, 825, { payment: "net-7", delivery: "standard", quantity: "1000" }), { price: 775, basisPoints: -600, perUnit: 0, atFloor: false });
+  // The floor: on order and 1,000 units (-700) on 815 is 757.95, so 757, which is below 760.
+  assert.deepEqual(adjustedPrice(PRICED, 815, { payment: "on-order", delivery: "standard", quantity: "1000" }), { price: 760, basisPoints: -700, perUnit: 0, atFloor: true });
+  // A per-unit surcharge: express adds 25 to 837.
+  assert.deepEqual(adjustedPrice(PRICED, 837, { payment: "net-30", delivery: "express", quantity: "500" }), { price: 862, basisPoints: 0, perUnit: 25, atFloor: false });
+  // The defaults leave the base as it is.
+  assert.equal(adjustedPrice(PRICED, 812, { payment: "net-30", delivery: "standard", quantity: "500" }).price, 812);
+  // The seller's check: 820 under the cheapest combination (on order, 1,000 units: -700) is 762.6, so 762.
+  assert.deepEqual(lowestAdjustedPrice(PRICED, 820), { price: 762, basisPoints: -700, perUnit: 0, atFloor: false });
+
+  // Choices are checked against the sheet.
+  assert.equal(choicesProblem(PRICED, { payment: "net-7", delivery: "standard", quantity: "1000" }), undefined);
+  assert.match(choicesProblem(PRICED, { payment: "net-7", delivery: "standard" })!, /no choice for quantity/);
+  assert.match(choicesProblem(PRICED, { payment: "net-60", delivery: "standard", quantity: "500" })!, /not one of the sheet's choices/);
+  assert.match(choicesProblem(PRICED, { payment: "net-7", delivery: "standard", quantity: "500", colour: "red" })!, /offers no choices/);
+  assert.match(choicesProblem(SHEET, {})!, /offers no options/);
+  assert.throws(() => adjustedPrice(PRICED, 825, { payment: "net-7" }), /choices: no choice/);
+  assert.throws(() => adjustedPrice(PRICED, 82.5, { payment: "net-7", delivery: "standard", quantity: "500" }), /base price/);
+});
+
+test("priced options: the adjusted price rises with the base, and no combination is below the lowest", () => {
+  const ids = PRICED.options!.map((o) => o.choices.map((c) => c.id));
+  const combos: Record<string, string>[] = [];
+  for (const payment of ids[0]!) for (const delivery of ids[1]!) for (const quantity of ids[2]!) combos.push({ payment, delivery, quantity });
+  const sheets = [PRICED, { ...PRICED, adjustedPriceAtLeast: undefined }].map((s) => JSON.parse(JSON.stringify(s)) as TermSheet);
+  for (const sheet of sheets) {
+    for (let base = 0; base <= 1200; base += 7) {
+      const lowest = lowestAdjustedPrice(sheet, base).price;
+      for (const choices of combos) {
+        const here = adjustedPrice(sheet, base, choices).price;
+        assert.ok(here >= lowest, `base ${base}, ${JSON.stringify(choices)}: ${here} below the lowest, ${lowest}`);
+        assert.ok(adjustedPrice(sheet, base + 7, choices).price >= here, "a higher base never gives a lower price");
+      }
+      assert.ok(combos.some((c) => adjustedPrice(sheet, base, c).price === lowest), "the lowest is a price some combination gives");
+    }
+  }
+  // A large per-unit discount cannot take the price below zero.
+  const steep = structuredClone(PRICED);
+  delete steep.adjustedPriceAtLeast;
+  steep.options![1]!.choices[1]!.adjust = { perUnit: -1000 };
+  assert.equal(adjustedPrice(steep, 100, { payment: "net-30", delivery: "express", quantity: "500" }).price, 0);
 });

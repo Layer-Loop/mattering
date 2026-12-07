@@ -12,7 +12,7 @@ So, in version 1, **only the price is negotiated, as today, and the buyer choose
 
 ## 2. The term sheet carries the options
 
-Term sheet version 2 (`mattering.term-sheet/2`) is version 1 ([protocol.md](protocol.md) section 10.2) plus two optional fields: `options` and `adjustedPriceAtLeast`.
+Term sheet version 2 (`mattering.term-sheet/2`) is version 1 ([protocol.md](protocol.md) section 10.2) plus two fields: `options`, which a version 2 sheet must have, and the optional `adjustedPriceAtLeast`. The full definition is in [protocol.md](protocol.md) section 10.3.
 
 ```json
 {
