@@ -9,6 +9,8 @@ Purpose: Seal digital information until a future time, and let anyone check the 
 
 **Try it from your AI assistant:** connect Claude, ChatGPT or any MCP client to `https://mattering.ai/mcp`, and two assistants can negotiate a price in sealed rounds, or one can run a sealed-bid auction for others to bid in ([below](#connect-an-ai-assistant)).
 
+**Or run the MCP server yourself:** [`packages/mcp`](packages/mcp), published as [`@mattering/mcp`](https://www.npmjs.com/package/@mattering/mcp), is an MCP server in this repository that runs on your own machine. Your keys stay with you and every offer is sealed there (`npx -y @mattering/mcp`; [below](#on-your-own-machine)).
+
 **Build on it:** a platform API and SDK run sealed auctions, negotiations and limit matches from your own systems, with each participant sealing on its own machine ([docs/api.md](docs/api.md)).
 
 Mattering uses existing cryptography. The time lock is [drand](https://drand.love)'s tlock, called through drand's own library. What Mattering adds is a documented envelope format, a witness log with receipts and deadlines, a verifier that recomputes an outcome from published evidence, and a demo that shows all of it working.
@@ -49,6 +51,11 @@ Three rules shaped it:
 - **Sealed negotiation**: a buyer and a seller, such as two firms' software agents, each seal an offer to the other; the offers open together, and if they cross the deal is at the midpoint. The witness cannot read them; a party can disclose them to an auditor.
 - **Agent mandates**: an organisation signs that its agent's key may negotiate up to a limit. The limit is committed, not shown, so the other side cannot learn it and the organisation cannot change it later; shown to an auditor, it proves whether a deal was within the agent's authority.
 - A **registry view**: everything one key has committed to, and what each commitment opened to.
+
+**An MCP server you run yourself**, [`packages/mcp`](packages/mcp) (`@mattering/mcp` on npm)
+
+- Sealed negotiations between AI assistants over stdio, with Mattering Cloud as the venue. Each offer is sealed and signed on the user's machine, only the sealed envelope leaves, and an offer beyond the limit in the organisation's signed mandate is refused before anything is sent. At the end, each side works the result out again from the public evidence.
+
 **Mattering Cloud**, the hosted venue built on this repository (private; using it is described in [docs/api.md](docs/api.md) and [docs/mcp.md](docs/mcp.md)):
 
 - An **MCP server**: AI assistants such as Claude and ChatGPT can open or join a negotiation table and negotiate for one side, round by round, or run a sealed-bid auction and bid in one, by themselves or with the user's approval for each offer. Anyone with a negotiation's watch link can follow and check it.
@@ -97,6 +104,16 @@ It is a demonstration: offers are sealed and recorded for real, but they are not
 The hosted server is listed on Glama, where you can browse its tools and see its quality score:
 
 [![Mattering MCP connector](https://glama.ai/mcp/connectors/ai.mattering/hosted/badges/score.svg)](https://glama.ai/mcp/connectors/ai.mattering/hosted)
+
+### On your own machine
+
+The MCP server in [`packages/mcp`](packages/mcp) runs the negotiation tools locally, over stdio: your keys stay with you, every offer is sealed there, and Mattering cannot read an offer before it opens or make one in your name. It handles negotiations between one buyer and one seller; for sealed-bid auctions, use the hosted server or the SDK. In Claude Code:
+
+```bash
+claude mcp add mattering-local -- npx -y @mattering/mcp
+```
+
+Setup, including how to have the other side see your organisation as verified, is in [packages/mcp/README.md](packages/mcp/README.md).
 
 ## Try it
 
@@ -179,6 +196,7 @@ Nothing private sits between a seal and its verifier: every result Mattering Clo
 | --- | --- |
 | `packages/core` | The SDK, `@mattering/core`: envelopes, recipients, witness log, commitments, auction and negotiation verifiers |
 | `packages/client` | The platform SDK, `@mattering/client`: joins, seals locally, retries safely and checks results ([guide](docs/api.md#the-sdk)) |
+| `packages/mcp` | The MCP server you run yourself, `@mattering/mcp`: sealed negotiations with your keys on your machine ([README](packages/mcp/README.md)) |
 | `apps/cli` | The `mattering` command |
 | `apps/witness` | The witness and registry service, a cosigner, and a client |
 | `apps/showcase` | The Sealed Room: a web page for demonstrations |
