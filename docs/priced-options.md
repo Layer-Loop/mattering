@@ -1,6 +1,6 @@
 # Priced options: terms the seller has already priced
 
-**Draft for decision, 7 December 2026.** Nothing here is built. It replaces the plan for multi-term negotiation (both sides moving on price, quantity, delivery and payment at once) as the next step after term sheets, for the reasons in section 1.
+**Decided 7 December 2026 (section 7).** Nothing here is built yet. It replaces the plan for multi-term negotiation (both sides moving on price, quantity, delivery and payment at once) as the next step after term sheets, for the reasons in section 1.
 
 ## 1. Why this, and not multi-term negotiation
 
@@ -105,12 +105,16 @@ The venue never sees a limit. Nothing is settled that a side's software did not 
 - **A seller can set a high base and generous discounts.** The base is negotiated and the schedule is visible, so the buyer can see the adjusted prices it would pay, and negotiate the base with that in view.
 - **No matching problem.** The seller accepted every choice when it wrote the sheet, so a deal fails only on price, as today.
 
-## 7. Decisions needed
+## 7. Decisions
 
-1. **Seller-written schedules only, in version 1?** Recommended: yes. A buyer posting a schedule (paying faster for a lower price, in procurement) is the same mechanism with the sides swapped; add it when someone asks.
-2. **Both kinds of adjustment** (basis points and per unit), adding rather than compounding, with an optional floor. Recommended as written.
-3. **One limit on the adjusted price**, rather than a limit per choice ("net 7 only if the adjusted price is at most 800p"). Recommended: one limit in version 1; per-choice limits are a small extension of the mandate once someone needs them.
-4. **Auctions.** The same sheet could carry over to sealed-bid auctions (for procurement, comparing bids by adjusted price). Recommended: negotiations first, auctions with Phase 4.
+All decided 7 December 2026:
+
+- **Both kinds of adjustment:** basis points and fixed amounts per unit.
+- **Adjustments add up**, rather than compounding: 2% off and 4% off is 6% off.
+- **The seller may set a floor** (`adjustedPriceAtLeast`), so stacked discounts never take a deal below it.
+- **Auctions later:** priced options for negotiations first; the same sheet in sealed-bid auctions, comparing bids by adjusted price, with Phase 4.
+- **Seller-written schedules only**, in version 1. A buyer posting a schedule (paying faster for a lower price, in procurement) is the same mechanism with the sides swapped, added when someone asks.
+- **One limit on the adjusted price**, in version 1, rather than a limit per choice ("net 7 only if the adjusted price is at most 800p"). Per-choice limits are a small extension of the mandate, added when someone needs them.
 
 ## 8. Later: two-way negotiation of every term
 
