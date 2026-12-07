@@ -18,6 +18,7 @@ Known inputs and outputs for Mattering's formats, so that another implementation
 | `negotiation.json` | One step of a sealed negotiation under both firms' mandates: the evidence, the disclosed file keys, the mandates' openings, and the outcome | recorded once |
 | `organisation.json` | A verified organisation: its well-known file, its DNS TXT records (one split into two strings), and a version 2 mandate naming its domain, which checks and stops checking if the domain is changed | recorded once |
 | `term-sheet.json` | A term sheet, its canonical form and hash, an attachment fixed by its SHA-256, and the hash after one term changes | recorded once |
+| `priced-options.json` | A version 2 term sheet with the seller's priced options, its canonical form and hash, three adjusted prices (one at the floor) and a lowest adjusted price | recorded once |
 
 "Recorded once" means the encryption is randomised by design (tlock and age), so running the generator again produces different but equally valid vectors. The recorded ones are what is published.
 

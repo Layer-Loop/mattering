@@ -10,6 +10,8 @@ import { test } from "node:test";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
   attachmentDigest,
+  adjustedPrice,
+  lowestAdjustedPrice,
   termSheetHash,
   BLINDING_GENERATOR_HEX,
   COSIGNATURE_ED25519,
@@ -212,4 +214,12 @@ test("vectors: a term sheet's canonical form, hash and attachment read as record
   assert.equal(termSheetHash(v.sheet), v.expectedHash);
   assert.equal(attachmentDigest(new TextEncoder().encode(v.attachmentText)), v.sheet.attachments[0].sha256);
   assert.equal(termSheetHash({ ...v.sheet, quantity: { amount: 400, unit: "units" } }), v.withQuantity400);
+});
+
+test("vectors: a version 2 term sheet and its adjusted prices read as recorded", () => {
+  const v = load("priced-options.json");
+  assert.equal(new TextDecoder().decode(canonicalBytes(v.sheet)), v.canonical);
+  assert.equal(termSheetHash(v.sheet), v.expectedHash);
+  for (const c of v.adjusted) assert.deepEqual(adjustedPrice(v.sheet, c.basePrice, c.choices), c.expected);
+  assert.deepEqual(lowestAdjustedPrice(v.sheet, v.lowestAdjusted.basePrice), v.lowestAdjusted.expected);
 });
