@@ -134,14 +134,18 @@ export {
 export {
   NEGOTIATION_POLICY_FORMAT,
   OFFER_FORMAT,
+  OFFER_FORMAT_V2,
+  NEGOTIATION_RULES,
   SIDES,
   assertNegotiationPolicy,
   negotiationPolicyHash,
   offerContext,
+  offerFormat,
   offerRecipients,
   sideOf,
   verifySealedOffer,
   type NegotiationPolicy,
+  type NegotiationRule,
   type Party,
   type Side,
 } from "./negotiation-policy.ts";

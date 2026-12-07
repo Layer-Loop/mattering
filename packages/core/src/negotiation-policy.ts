@@ -23,6 +23,16 @@ import { verifySubmissionSignature, type Submission } from "./witness.ts";
 
 export const NEGOTIATION_POLICY_FORMAT = "mattering.negotiation-policy/1";
 export const OFFER_FORMAT = "mattering.offer/1";
+/** Offers under the `midpoint-then-options` rule: the price, and the buyer's choices from the term sheet's options. */
+export const OFFER_FORMAT_V2 = "mattering.offer/2";
+
+/**
+ * How a step settles. `midpoint-if-crossed`: the midpoint of the two prices.
+ * `midpoint-then-options` (protocol.md, section 9.1): the midpoint of the two
+ * base prices, adjusted by the buyer's choices from a version 2 term sheet.
+ */
+export type NegotiationRule = "midpoint-if-crossed" | "midpoint-then-options";
+export const NEGOTIATION_RULES: readonly NegotiationRule[] = ["midpoint-if-crossed", "midpoint-then-options"];
 const NEGOTIATION_POLICY_LABEL = "mattering/negotiation-policy/v1";
 
 export type Side = "buyer" | "seller";
@@ -59,10 +69,12 @@ export interface NegotiationPolicy extends PolicyTerms {
   maxPrice: number;
   buyer: Party;
   seller: Party;
-  rule: "midpoint-if-crossed";
+  rule: NegotiationRule;
   /**
-   * Optional: the hash of the negotiation's term sheet (`termSheetHash`), so
-   * every offer is signed against those exact terms. The same in every step.
+   * The hash of the negotiation's term sheet (`termSheetHash`), so every
+   * offer is signed against those exact terms. The same in every step.
+   * Optional under `midpoint-if-crossed`; required under
+   * `midpoint-then-options`, whose sheet must be version 2.
    */
   termSheet?: string;
 }
@@ -98,7 +110,8 @@ export function assertNegotiationPolicy(policy: NegotiationPolicy): void {
   if (policy.buyer.signer === policy.seller.signer || policy.buyer.recipient === policy.seller.recipient) {
     throw new MatteringError("MALFORMED", "policy: the buyer and the seller need keys of their own");
   }
-  if (policy.rule !== "midpoint-if-crossed") throw new MatteringError("MALFORMED", "policy: unsupported rule");
+  if (!NEGOTIATION_RULES.includes(policy.rule)) throw new MatteringError("MALFORMED", "policy: unsupported rule");
+  if (policy.rule === "midpoint-then-options" && policy.termSheet === undefined) throw new MatteringError("MALFORMED", "policy: midpoint-then-options needs a term sheet");
   assertTerms(policy);
   for (const side of SIDES) {
     const mandate = policy[side].mandate;
@@ -123,8 +136,13 @@ export function offerRecipients(policy: NegotiationPolicy): string[] {
   return [policy.buyer.recipient, policy.seller.recipient].sort();
 }
 
-export function offerContext(hash: string, side: Side): Context {
-  return { kind: OFFER_FORMAT, policyHash: hash, side };
+/** The offer format a policy's rule takes. */
+export function offerFormat(policy: Pick<NegotiationPolicy, "rule">): typeof OFFER_FORMAT | typeof OFFER_FORMAT_V2 {
+  return policy.rule === "midpoint-then-options" ? OFFER_FORMAT_V2 : OFFER_FORMAT;
+}
+
+export function offerContext(hash: string, side: Side, kind: typeof OFFER_FORMAT | typeof OFFER_FORMAT_V2 = OFFER_FORMAT): Context {
+  return { kind, policyHash: hash, side };
 }
 
 /**
@@ -138,7 +156,7 @@ export function verifySealedOffer(policy: NegotiationPolicy, submission: Submiss
   const sealed = verifyEnvelope(envelope, {
     acceptedBeacons: verifier.acceptedBeacons,
     expectedRound: policy.releaseRound,
-    ...(side ? { expectedContext: offerContext(hash, side) } : {}),
+    ...(side ? { expectedContext: offerContext(hash, side, offerFormat(policy)) } : {}),
   });
   const addressed = isRecipientEnvelope(envelope) && canonicalEquals(envelope.recipients ?? [], offerRecipients(policy));
   return [
