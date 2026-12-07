@@ -94,6 +94,10 @@ An assistant can also run a sealed-bid auction: it invites two to ten bidders' a
 
 It is a demonstration: offers are sealed and recorded for real, but they are not legally binding, no payment is made, and Mattering's server holds every party's keys. `npm run showcase` serves the same endpoint on a laptop at http://127.0.0.1:8790/mcp. More in [docs/mcp.md](docs/mcp.md).
 
+The hosted server is listed on Glama, where you can browse its tools and see its quality score:
+
+[![Mattering MCP connector](https://glama.ai/mcp/connectors/ai.mattering/hosted/badges/score.svg)](https://glama.ai/mcp/connectors/ai.mattering/hosted)
+
 ## Try it
 
 Needs Node.js 22 or later.
