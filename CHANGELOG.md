@@ -2,6 +2,15 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## 0.1.2 (mcp), December 2026
+
+`@mattering/core` (0.2.0) and `@mattering/client` (0.3.0) are unchanged.
+
+**`@mattering/mcp` 0.1.2**
+
+- Mattering's icon, in the server's `serverInfo` (for clients that show icons) and in its MCP Registry listing.
+- The `bin` path no longer starts with `./`, which npm rewrote with a warning when publishing. The command is unchanged: `mattering-mcp`.
+
 ## 0.1.1 (mcp), December 2026
 
 `@mattering/core` (0.2.0) and `@mattering/client` (0.3.0) are unchanged.

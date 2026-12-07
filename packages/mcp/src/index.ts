@@ -18,7 +18,16 @@ import type { Store, StoredSession } from "./store.ts";
 
 export { fileStore, memoryStore, type Store, type StoredOrganisation, type StoredSession } from "./store.ts";
 
-export const SERVER = { name: "mattering-local", title: "Mattering sealed negotiations, sealed on your own machine", version: "0.1.1" };
+export const SERVER = {
+  name: "mattering-local",
+  title: "Mattering sealed negotiations, sealed on your own machine",
+  version: "0.1.2",
+  // Shown by clients that support icons (MCP 2025-11-25); others ignore the field.
+  icons: [
+    { src: "https://mattering.ai/favicon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
+    { src: "https://mattering.ai/apple-touch-icon.png", mimeType: "image/png", sizes: ["180x180"] },
+  ],
+};
 const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 export const LIMITS = { minRounds: 1, maxRounds: 5, minRoundSeconds: 30, defaultRoundSeconds: 60, maxRoundSeconds: 600, maxNote: 280, waitDefault: 40, waitMax: 55 } as const;

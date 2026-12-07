@@ -9,7 +9,7 @@ Mattering's two MCP servers, as listed in the [official MCP Registry](https://re
 
 They are two listings, not one with two ways in, because they differ in who holds the keys.
 
-`npm run pack` refuses to pack `@mattering/mcp` unless `local.server.json` names the same package and version, and the package's `mcpName` is the listing's name. The registry checks that `mcpName` against the package on npm, so publish the package before its listing. The hosted listing's version follows the hosted server's own (`serverInfo.version`).
+`npm run pack` refuses to pack `@mattering/mcp` unless `local.server.json` names the same package and version, and the package's `mcpName` is the listing's name. The registry checks that `mcpName` against the package on npm, so publish the package before its listing. The hosted listing's version follows the hosted server's own (`serverInfo.version`). The registry refuses a version it already has, so a change to a listing (such as its icons) is published with that server's next version.
 
 ## Publishing
 
