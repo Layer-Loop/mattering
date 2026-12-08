@@ -13,7 +13,7 @@
  * other side sees your organisation as verified.
  */
 import { Mattering, MatteringApiError, DEFAULT_BASE_URL, type MatteringOptions, type Participant, type SessionView, type ShownOrganisation } from "@mattering/client";
-import { generateKeyPair, MatteringError, type KeyPair } from "@mattering/core";
+import { adjustedPrice, choicesProblem, generateKeyPair, lowestAdjustedPrice, MatteringError, type KeyPair, type TermChoices, type TermSheet } from "@mattering/core";
 import type { Store, StoredSession } from "./store.ts";
 
 export { fileStore, memoryStore, type Store, type StoredOrganisation, type StoredSession } from "./store.ts";
@@ -21,7 +21,7 @@ export { fileStore, memoryStore, type Store, type StoredOrganisation, type Store
 export const SERVER = {
   name: "mattering-local",
   title: "Mattering sealed negotiations, sealed on your own machine",
-  version: "0.1.2",
+  version: "0.2.0",
   // Shown by clients that support icons (MCP 2025-11-25); others ignore the field.
   icons: [
     { src: "https://mattering.ai/favicon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
@@ -68,8 +68,49 @@ const TERMS = {
     payment: str("When and how payment is made."),
     priceCovers: str("What the price covers: per unit or for everything, and what it includes, such as delivery or tax."),
     other: { type: "array", description: "Any other terms, each with a label.", items: { type: "object", properties: { label: str("The term's name, e.g. 'Warranty'."), text: str("The term.") }, required: ["label", "text"], additionalProperties: false } },
+    options: {
+      type: "array",
+      description:
+        "Only when your user is the seller and has options for the buyer to choose: paying early, a larger quantity, faster delivery. Then the price negotiated is a base price, and the buyer picks one option for each term; an option's adjust, if any, changes the price and is published. At most one entry per term, each with two to six options; leave out payment, delivery or quantity above for a term given here. Only options your user gives you.",
+      items: {
+        type: "object",
+        properties: {
+          term: { type: "string", enum: ["payment", "delivery", "quantity"], description: "payment: days after invoice (netDays); delivery: at most this many days after the deal (withinDays); quantity: units." },
+          default: str("The id of the option the base price assumes."),
+          choices: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: str("A short id: lowercase letters, digits and hyphens, e.g. 'net-7'."),
+                value: { type: "object", description: "{ netDays } for payment, { withinDays } for delivery, { units } for quantity, whole numbers." },
+                adjust: { type: "object", description: "Optional, published change to the unit price: basisPoints (-200 is 2% off; -5000 to 5000) and/or perUnit (a whole amount per unit, + or -). None for the sealed term's options.", properties: { basisPoints: { type: "integer" }, perUnit: { type: "integer" } }, additionalProperties: false },
+              },
+              required: ["id", "value"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["term", "default", "choices"],
+        additionalProperties: false,
+      },
+    },
+    adjustedPriceAtLeast: int("Only with options, and only if your user sets one: the lowest the price may become however the buyer's options combine.", 0),
+    sealedTerm: {
+      type: "string",
+      enum: ["payment", "delivery", "quantity"],
+      description:
+        "Only when your user is the seller and how low they would go depends on one term, and they want that kept private: for example 'we can go 8% lower if they pay within 14 days'. Name that term: its entry in options then carries no adjust, nothing about it is published, and in each round you seal a price for each of its options (make_offer's prices). Give your user's limit for each option as limits, not limit. The buyer sees your whole price list once each round opens, never your limits.",
+    },
   },
   additionalProperties: false,
+};
+/** Limits per option of the sealed term, instead of one limit. */
+const LIMITS_PER_OPTION = {
+  type: "object",
+  description:
+    "Only at a table with a sealed term, instead of limit: your user's private limit for each option of that term, by option id, as your user gives them, for example { \"net-30\": 762, \"net-14\": 702 }. As seller, the least they will accept with that option; as buyer, the most they will pay. An option left out is one you cannot deal on. They are sealed in a mandate signed on this machine; the other side never sees them.",
+  additionalProperties: { type: "integer" },
 };
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
 const READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -89,7 +130,8 @@ export const TOOLS = [
         item: str("What is being negotiated, in one line, e.g. 'A Sony Bravia 65-inch TV, boxed'."),
         minPrice: int("The lowest price either side may offer, in whole units.", 0),
         maxPrice: int("The highest price either side may offer, in whole units.", 1),
-        limit: int("Your user's private limit, in whole units: as buyer the most they will pay, as seller the least they will accept. The other side never sees it, during the negotiation or after it."),
+        limit: int("Your user's private limit, in whole units: as buyer the most they will pay, as seller the least they will accept. The other side never sees it, during the negotiation or after it. With a sealed term, give limits instead."),
+        limits: LIMITS_PER_OPTION,
         rounds: int("How many rounds at most, as your user chooses.", LIMITS.minRounds, LIMITS.maxRounds),
         roundSeconds: int(`How long each round stays open for offers, in seconds, as your user chooses: ${LIMITS.defaultRoundSeconds} suits autonomous bidding; allow 180 or more if your user approves each offer.`, LIMITS.minRoundSeconds, LIMITS.maxRoundSeconds),
         autonomous: AUTONOMOUS,
@@ -97,7 +139,7 @@ export const TOOLS = [
         organisation: str("The name your side goes by at the table, in at most 80 characters. If left out, your organisation's name from `mattering-mcp init`, or 'The buyer' or 'The seller'."),
         terms: TERMS,
       },
-      required: ["side", "item", "minPrice", "maxPrice", "limit", "rounds", "roundSeconds", "autonomous"],
+      required: ["side", "item", "minPrice", "maxPrice", "rounds", "roundSeconds", "autonomous"],
       additionalProperties: false,
     },
     annotations: WRITES,
@@ -114,6 +156,7 @@ export const TOOLS = [
       properties: {
         invite: str("The invite, starting inv_, from the party that opened the table."),
         limit: int("Your user's private limit, in whole units: as buyer the most they will pay, as seller the least they will accept."),
+        limits: LIMITS_PER_OPTION,
         autonomous: AUTONOMOUS,
         organisation: str("The name your side goes by at the table, in at most 80 characters. If left out, your organisation's name from `mattering-mcp init`, or 'The buyer' or 'The seller'."),
         termsConfirmed: CONFIRMED,
@@ -142,8 +185,14 @@ export const TOOLS = [
       "An offer beyond your own limit is refused here, before anything is sent. If your user chose to approve each offer, propose it to them first and pass approvedByUser: true only once they approve that exact price.",
     inputSchema: {
       type: "object",
-      properties: { token: TOKEN, price: int("Your offer, in whole units, within the table's price range and your limit."), approvedByUser: APPROVED },
-      required: ["token", "price"],
+      properties: {
+        token: TOKEN,
+        price: int("Your offer, in whole units, within the table's price range and your limit. With options, the base price, before the options adjust it. As the seller at a table with a sealed term, give prices instead."),
+        options: { type: "object", description: "Only where the term sheet has options, and only as the buyer: one option id for each term, as your user chose them, for example { \"payment\": \"net-14\" }. Your limit applies to the price after them. Never choose options your user has not approved.", additionalProperties: { type: "string" } },
+        prices: { type: "object", description: "Only as the seller at a table with a sealed term, instead of price: your price for each option of that term you will deal on this round, by option id, for example { \"net-30\": 820, \"net-14\": 760 }. Each is checked against your limit for that option. An option left out is one you will not deal on this round. If your user approves each offer, they approve the whole list.", additionalProperties: { type: "integer" } },
+        approvedByUser: APPROVED,
+      },
+      required: ["token"],
       additionalProperties: false,
     },
     annotations: WRITES,
@@ -202,11 +251,47 @@ const tokenOf = (v: unknown): string => (typeof v === "string" && /^tok_[0-9a-f]
 function sheetOf(item: unknown, terms: unknown): Record<string, unknown> | undefined {
   if (terms === undefined || terms === null) return undefined;
   if (typeof terms !== "object" || Array.isArray(terms)) refusal("terms: want an object of terms, or leave it out");
-  if (Object.keys(terms as object).length === 0) return undefined;
-  return { format: "mattering.term-sheet/1", title: typeof item === "string" ? item.replace(/\s+/g, " ").trim() : item, ...(terms as object) };
+  const { sealedTerm: _sealed, ...rest } = terms as { sealedTerm?: unknown };
+  if (Object.keys(rest).length === 0) return undefined;
+  // Options make it a version 2 sheet (protocol section 10.3).
+  const v2 = (rest as { options?: unknown }).options !== undefined;
+  return { format: v2 ? "mattering.term-sheet/2" : "mattering.term-sheet/1", title: typeof item === "string" ? item.replace(/\s+/g, " ").trim() : item, ...rest };
 }
 
-function termsInWords(terms: { sheet?: Record<string, any> }): string {
+/** A version 2 sheet's options, one line per term, and the floor; the sealed term's options without prices. */
+function optionsInWords(s: Record<string, any>, sealedTerm?: string): string[] {
+  if (!Array.isArray(s.options)) return [];
+  const value = (v: Record<string, number>) => (v.netDays !== undefined ? `payment due ${v.netDays} days after invoice` : v.withinDays !== undefined ? `delivered within ${v.withinDays} days` : `${v.units} units`);
+  const adjust = (a?: { basisPoints?: number; perUnit?: number }) =>
+    [a?.basisPoints ? `${a.basisPoints < 0 ? `${-a.basisPoints / 100}% off` : `${a.basisPoints / 100}% more`}` : "", a?.perUnit ? `${a.perUnit < 0 ? `${-a.perUnit} less` : `${a.perUnit} more`} per unit` : ""].filter(Boolean).join(" and ") || "the base price";
+  type Option = { term: string; default: string; choices: { id: string; value: Record<string, number>; adjust?: { basisPoints?: number; perUnit?: number } }[] };
+  const sealed = (s.options as Option[]).find((o) => o.term === sealedTerm);
+  const priced = (s.options as Option[]).filter((o) => o.term !== sealedTerm);
+  return [
+    ...(sealed
+      ? [`Sealed prices for ${sealed.term}: the buyer chooses one of ${sealed.choices.map((c) => `"${c.id}" (${value(c.value)})`).join(", ")}. In each round the seller seals a price for each of these options and the buyer a price and its choices; the deal uses the seller's price for the option the buyer chose. Neither side sees the other's before the round opens; then both see the seller's whole price list, never its limits.`]
+      : []),
+    ...(priced.length ? ["Priced options: the price offered is a base price, and the buyer chooses one option for each term below, which adjusts it. The seller has accepted every option."] : []),
+    ...priced.map((o) => `${o.term}: ${o.choices.map((c) => `"${c.id}" (${value(c.value)}; ${adjust(c.adjust)}${c.id === o.default ? "; the default" : ""})`).join(", ")}`),
+    s.adjustedPriceAtLeast !== undefined ? `However the options combine, the price is never below ${s.adjustedPriceAtLeast}.` : "",
+  ];
+}
+
+/** A limit per option of the sealed term, checked: whole numbers in range, for options of that term. */
+function limitsOf(value: unknown, sealedTerm: string | undefined, sheet: Record<string, any> | undefined, min: number, max: number): Record<string, number> {
+  if (!sealedTerm) refusal("limits: this table has no sealed term, so give one limit");
+  const choices = sealedChoicesOf(sheet, sealedTerm);
+  if (value === null || typeof value !== "object" || Array.isArray(value) || Object.keys(value as object).length === 0) refusal(`limits: want your user's limit for one or more options of ${sealedTerm}, by option id`);
+  const out: Record<string, number> = {};
+  for (const [id, limit] of Object.entries(value as Record<string, unknown>)) {
+    if (!choices.includes(id)) refusal(`limits: "${id}" is not an option of ${sealedTerm} (want ${choices.map((c) => `"${c}"`).join(", ")})`);
+    out[id] = whole(limit, `limits.${id}`, min, max);
+  }
+  return out;
+}
+const sealedChoicesOf = (sheet: Record<string, any> | undefined, term: string | undefined): string[] => ((sheet?.options ?? []) as { term: string; choices: { id: string }[] }[]).find((o) => o.term === term)?.choices.map((c) => c.id) ?? [];
+
+function termsInWords(terms: { sheet?: Record<string, any>; sealedTerm?: string }): string {
   const s = terms.sheet;
   if (!s) return "";
   const lines = [
@@ -217,6 +302,7 @@ function termsInWords(terms: { sheet?: Record<string, any> }): string {
     s.payment ? `Payment: ${s.payment}` : "",
     s.priceCovers ? `The price covers: ${s.priceCovers}` : "",
     ...((s.other ?? []) as { label: string; text: string }[]).map((o) => `${o.label}: ${o.text}`),
+    ...optionsInWords(s, terms.sealedTerm),
   ].filter(Boolean);
   return `\nThe term sheet, fixed for every offer: ${s.title}.${lines.length ? `\n${lines.join("\n")}` : ""}`;
 }
@@ -259,7 +345,6 @@ export class LocalServer {
         const side = args.side === "buyer" || args.side === "seller" ? (args.side as "buyer" | "seller") : refusal('side: want "buyer" or "seller"');
         const minPrice = whole(args.minPrice, "minPrice", 0, 1e12);
         const maxPrice = whole(args.maxPrice, "maxPrice", minPrice + 1, 1e12);
-        const limit = whole(args.limit, "limit", minPrice, maxPrice);
         const rounds = whole(args.rounds, "rounds", LIMITS.minRounds, LIMITS.maxRounds);
         const roundSeconds = whole(args.roundSeconds, "roundSeconds", LIMITS.minRoundSeconds, LIMITS.maxRoundSeconds);
         const autonomous = flag(args.autonomous, "autonomous");
@@ -267,13 +352,20 @@ export class LocalServer {
         const label = nameOf(args.organisation) ?? this.defaultLabel(side);
         const sheet = sheetOf(args.item, args.terms);
         if (!sheet && (typeof args.item !== "string" || !args.item.trim())) refusal("item: want what is being negotiated, in one line");
+        // Only a seller offers options; a sealed term is the seller's room, priced in its sealed offers against a limit per option.
+        if (side === "buyer" && sheet?.options !== undefined) refusal("terms.options: only the seller gives options; as the buyer, leave them out");
+        const sealedTerm = (args.terms as { sealedTerm?: string } | undefined)?.sealedTerm;
+        if (sealedTerm !== undefined && side === "buyer") refusal("terms.sealedTerm: only the seller seals prices per option; as the buyer, leave it out");
+        if ((args.limit === undefined) === (args.limits === undefined)) refusal(sealedTerm ? "want your user's limit for each option of the sealed term as limits, or one limit, not both" : "limit: want your user's limit");
+        const limits = args.limits !== undefined ? limitsOf(args.limits, sealedTerm, sheet, minPrice, maxPrice) : undefined;
+        const limit = limits ? undefined : whole(args.limit, "limit", minPrice, maxPrice);
         const created = await this.mattering.request<SessionView & { invitations: { code: string | null; role: string }[] }>("POST", "/demo/negotiations", {
-          body: { side, label, watch: true, biddingSeconds: roundSeconds, terms: { ...(sheet ? { sheet } : { item: args.item }), unit, minPrice, maxPrice, rounds } },
+          body: { side, label, watch: true, biddingSeconds: roundSeconds, terms: { ...(sheet ? { sheet } : { item: args.item }), unit, minPrice, maxPrice, rounds, ...(sealedTerm !== undefined ? { sealedTerm } : {}) } },
         });
         const mine = created.invitations.find((i) => i.role === side)?.code ?? refusal("the table was opened without an invitation for your side");
         const invite = created.invitations.find((i) => i.role !== side)?.code ?? refusal("the table was opened without an invitation for the other side");
-        const p = await this.mattering.join(mine, { limit, organisation: this.organisation(label) });
-        this.options.store.saveSession({ secrets: p.secrets(), side, limit, autonomous, opener: true, invite });
+        const p = await this.mattering.join(mine, { ...(limits ? { limits: { term: sealedTerm as never, choices: limits } } : { limit: limit! }), organisation: this.organisation(label) });
+        this.options.store.saveSession({ secrets: p.secrets(), side, ...(limits ? { limits } : { limit: limit! }), autonomous, opener: true, invite });
         const view = await p.state();
         const defaultsUsed = [...(args.unit === undefined ? [`unit: ${unit}`] : []), ...(args.organisation === undefined ? [`organisation: ${label}`] : [])];
         return {
@@ -282,7 +374,7 @@ export class LocalServer {
           token: p.secrets().token,
           invite,
           terms: { ...view.terms, roundSeconds },
-          yourLimit: limit,
+          ...(limits ? { yourLimits: limits } : { yourLimit: limit }),
           autonomous,
           yourOrganisation: view.you?.organisation ?? null,
           joinBy: (view.timing as { quorumBy?: string } | undefined)?.quorumBy ?? null,
@@ -300,11 +392,16 @@ export class LocalServer {
         const { role } = await this.mattering.request<{ role: "buyer" | "seller" }>("GET", `/sessions/${id}/invitation?code=${encodeURIComponent(invite)}`);
         const terms = { ...view.terms, roundSeconds: (view.timing as { biddingSeconds: number }).biddingSeconds };
         if (args.termsConfirmed !== true) return { preview: true, tableId: id, side: role, terms, watched: view.watch === true };
-        const limit = whole(args.limit, "limit", Number(view.terms.minPrice), Number(view.terms.maxPrice));
+        const sealedTerm = view.terms.sealedTerm as string | undefined;
+        if ((args.limit === undefined) === (args.limits === undefined)) refusal(sealedTerm ? "want your user's limit, or their limit for each option of the sealed term as limits, not both" : "limit: want your user's limit");
+        const min = Number(view.terms.minPrice);
+        const max = Number(view.terms.maxPrice);
+        const limits = args.limits !== undefined ? limitsOf(args.limits, sealedTerm, view.terms.sheet as Record<string, any> | undefined, min, max) : undefined;
+        const limit = limits ? undefined : whole(args.limit, "limit", min, max);
         const autonomous = flag(args.autonomous, "autonomous");
         const label = nameOf(args.organisation) ?? this.defaultLabel(role);
-        const p = await this.mattering.join(invite, { limit, label, organisation: this.organisation(label) });
-        this.options.store.saveSession({ secrets: p.secrets(), side: role, limit, autonomous, opener: false });
+        const p = await this.mattering.join(invite, { ...(limits ? { limits: { term: sealedTerm as never, choices: limits } } : { limit: limit! }), label, organisation: this.organisation(label) });
+        this.options.store.saveSession({ secrets: p.secrets(), side: role, ...(limits ? { limits } : { limit: limit! }), autonomous, opener: false });
         const joined = await p.state();
         return {
           tableId: id,
@@ -314,7 +411,7 @@ export class LocalServer {
           otherOrganisation: joined.you?.counterparty?.label ?? null,
           otherOrganisationVerified: joined.you?.counterparty?.organisation ?? null,
           yourOrganisation: joined.you?.organisation ?? null,
-          yourLimit: limit,
+          ...(limits ? { yourLimits: limits } : { yourLimit: limit }),
           autonomous,
           watchUrl: this.watchUrl(id),
         };
@@ -327,17 +424,66 @@ export class LocalServer {
         if (!current) refusal(st.otherOrganisation ? "round 1 has not begun; call wait_for_next_round" : "the other side has not joined yet; share the invite");
         if (current.youHaveSealed) refusal(`you have already sealed an offer for round ${current.round}; only the first counts`);
         if (current.phase !== "open for offers") refusal(`round ${current.round} has closed; wait for it to open and the next to begin`);
-        const price = whole(args.price, "price", Number(st.terms.minPrice), Number(st.terms.maxPrice));
-        // The mandate refuses an offer beyond the limit; said here in words first.
-        if (saved.side === "buyer" ? price > saved.limit : price < saved.limit) refusal(`your mandate lets you ${saved.side === "buyer" ? `pay at most ${saved.limit}` : `accept no less than ${saved.limit}`} ${st.terms.unit}`);
-        if (!saved.autonomous && args.approvedByUser !== true) refusal(`your user chose to approve each offer: ask them to approve ${price} ${st.terms.unit} for round ${current.round}, then call make_offer again with approvedByUser: true`);
-        try {
-          await p.offer(price);
-        } catch (error) {
-          if (error instanceof MatteringError) refusal(error.message);
-          throw error;
+        const unit = st.terms.unit;
+        const min = Number(st.terms.minPrice);
+        const max = Number(st.terms.maxPrice);
+        const sheet = st.terms.sheet as TermSheet | undefined;
+        const priced = sheet?.format === "mattering.term-sheet/2" ? sheet : undefined;
+        const sealedTerm = st.terms.sealedTerm as string | undefined;
+        // The limit for an option of the sealed term, or the one limit; undefined if the limits per option leave it out.
+        const limitFor = (choice?: string): number | undefined => (saved.limits ? (choice === undefined ? undefined : saved.limits[choice]) : saved.limit);
+        const opensAt = new Date(Date.now() + current.secondsUntilOpen * 1000).toISOString();
+        const seal = async (price: number | Record<string, number>, choices?: TermChoices) => {
+          try {
+            await p.offer(price, choices);
+          } catch (error) {
+            if (error instanceof MatteringError) refusal(error.message);
+            throw error;
+          }
+        };
+        if (sealedTerm && saved.side === "seller") {
+          // A price for each option of the sealed term, each checked against its limit after the largest published discount.
+          if (args.price !== undefined) refusal(`as the seller at this table, give prices: one for each option of ${sealedTerm} you will deal on, by option id`);
+          if (args.options !== undefined) refusal("options: the seller names none; the buyer chooses");
+          const choices = sealedChoicesOf(sheet, sealedTerm);
+          if (args.prices === null || typeof args.prices !== "object" || Array.isArray(args.prices) || Object.keys(args.prices).length === 0) refusal(`prices: want a price for one or more options of ${sealedTerm} (${choices.map((c) => `"${c}"`).join(", ")})`);
+          const prices: Record<string, number> = {};
+          for (const [id, value] of Object.entries(args.prices as Record<string, unknown>)) {
+            if (!choices.includes(id)) refusal(`prices: "${id}" is not an option of ${sealedTerm} (want ${choices.map((c) => `"${c}"`).join(", ")})`);
+            const price = whole(value, `prices.${id}`, min, max);
+            const limit = limitFor(id) ?? refusal(`your mandate gives you no limit for "${id}", so you cannot deal on it: leave it out`);
+            const checked = lowestAdjustedPrice(priced!, price).price;
+            if (checked < limit) refusal(`${price} for "${id}"${checked === price ? "" : ` (${checked} after the options)`} is beyond your mandate, which lets you accept no less than ${limit} ${unit}${saved.limits ? ` for "${id}"` : ""}`);
+            prices[id] = price;
+          }
+          const list = Object.entries(prices).map(([id, x]) => `${x} for "${id}"`).join(", ");
+          if (!saved.autonomous && args.approvedByUser !== true) refusal(`your user chose to approve each offer: ask them to approve these prices for round ${current.round}: ${list}; then call make_offer again with approvedByUser: true`);
+          await seal(prices);
+          return { tableId: p.sessionId, round: current.round, prices, sealedOnThisMachine: true, opensAt };
         }
-        return { tableId: p.sessionId, round: current.round, price, sealedOnThisMachine: true, opensAt: new Date(Date.now() + current.secondsUntilOpen * 1000).toISOString() };
+        if (args.prices !== undefined) refusal(sealedTerm ? "prices: only the seller seals a price per option; give one price, and your options" : "prices: this table has no sealed term; give one price");
+        const price = whole(args.price, "price", min, max);
+        // With options the price is a base price: the buyer names its options, and the limit applies after them.
+        let options: TermChoices | undefined;
+        let checked = price;
+        if (priced && saved.side === "buyer") {
+          if (args.options === undefined) refusal(`this table has options: name one for each of ${priced.options!.map((o) => o.term).join(", ")}, as your user chose them`);
+          const problem = choicesProblem(priced, args.options);
+          if (problem) refusal(`options: ${problem}`);
+          options = args.options as TermChoices;
+          checked = adjustedPrice(priced, price, options).price;
+        } else if (args.options !== undefined) refusal(priced ? "options: the seller names none; the buyer chooses" : "options: this table has no options");
+        else if (priced) checked = lowestAdjustedPrice(priced, price).price;
+        // The mandate refuses an offer beyond the limit; said here in words first.
+        const choice = sealedTerm && options ? options[sealedTerm as keyof TermChoices] : undefined;
+        const limit = limitFor(choice) ?? refusal(`your mandate gives you no limit for "${choice}", so you cannot choose it`);
+        const after = checked === price ? "" : ` (${checked} after the options)`;
+        const allowed = `${saved.side === "buyer" ? `pay at most ${limit}` : `accept no less than ${limit}`} ${unit}${saved.limits && choice ? ` for "${choice}"` : ""}`;
+        if (saved.side === "buyer" ? checked > limit : checked < limit) refusal(priced ? `${price}${after} is beyond your mandate, which lets you ${allowed}` : `your mandate lets you ${allowed}`);
+        const chosen = options ? `, with ${Object.entries(options).map(([t, id]) => `${t} "${id}"`).join(", ")}` : "";
+        if (!saved.autonomous && args.approvedByUser !== true) refusal(`your user chose to approve each offer: ask them to approve ${price} ${unit}${chosen} for round ${current.round}, then call make_offer again with approvedByUser: true`);
+        await seal(price, options);
+        return { tableId: p.sessionId, round: current.round, price, ...(options ? { options, adjustedPrice: checked } : priced ? { lowestAdjustedPrice: checked } : {}), sealedOnThisMachine: true, opensAt };
       }
       case "negotiation_status": {
         const { saved, p } = this.participant(tokenOf(args.token));
@@ -376,7 +522,7 @@ export class LocalServer {
     const status: Status = {
       tableId: p.sessionId,
       yourSide: saved.side,
-      yourLimit: saved.limit,
+      ...(saved.limits ? { yourLimits: saved.limits } : { yourLimit: saved.limit }),
       youBidAutonomously: saved.autonomous,
       yourOrganisation: me.organisation ?? null,
       otherOrganisation: them?.label ?? null,
@@ -396,10 +542,13 @@ export class LocalServer {
               otherSideHasSealed: them?.hasBid ?? false,
             }
           : null,
-      openedRounds: ((view.openedRounds ?? []) as { round: number; buyerOffer: number | null; sellerOffer: number | null; outcome: unknown }[]).map((r) => ({
+      // With a sealed term, the seller's offer is its price for the buyer's choice; its whole price list is shown too.
+      openedRounds: ((view.openedRounds ?? []) as { round: number; buyerOffer: number | null; sellerOffer: number | null; buyerOptions?: Record<string, string>; sellerPrices?: Record<string, number>; outcome: unknown }[]).map((r) => ({
         round: r.round,
         yourOffer: saved.side === "buyer" ? r.buyerOffer : r.sellerOffer,
         theirOffer: saved.side === "buyer" ? r.sellerOffer : r.buyerOffer,
+        ...(r.buyerOptions ? { buyerOptions: r.buyerOptions } : {}),
+        ...(r.sellerPrices ? { sellerPrices: r.sellerPrices } : {}),
         outcome: r.outcome,
       })),
       result: ended ? result : null,
@@ -487,7 +636,7 @@ function missingSettings(tool: string, args: Record<string, unknown>): string[] 
     start_negotiation: ["item", "minPrice", "maxPrice", "limit", "rounds", "roundSeconds", "autonomous"],
     join_negotiation: args.termsConfirmed === true ? ["limit", "autonomous"] : [],
   };
-  return (needed[tool] ?? []).filter((k) => args[k] === undefined && !(k === "item" && args.terms !== undefined));
+  return (needed[tool] ?? []).filter((k) => args[k] === undefined && !(k === "item" && args.terms !== undefined) && !(k === "limit" && args.limits !== undefined));
 }
 
 function nextStep(st: Status, saved: StoredSession): string {
@@ -497,6 +646,16 @@ function nextStep(st: Status, saved: StoredSession): string {
   const current = st.currentRound;
   if (!current) return "Round 1 begins once both sides are present. Call wait_for_next_round.";
   if (!current.youHaveSealed && current.phase === "open for offers") {
+    if (st.terms?.sealedTerm && saved.side === "seller") {
+      return saved.autonomous
+        ? `Make your offer for round ${current.round} with make_offer within ${current.secondsUntilClose} seconds: prices, one for each option of ${st.terms.sealedTerm} you will deal on, each within your limit for it. Then call wait_for_next_round.`
+        : `Propose your prices for round ${current.round} to your user, one for each option of ${st.terms.sealedTerm}, and ask them to approve the whole list; the window closes in ${current.secondsUntilClose} seconds. Once they approve, call make_offer with prices and approvedByUser: true, then wait_for_next_round.`;
+    }
+    if (st.terms?.sheet?.options && saved.side === "buyer") {
+      return saved.autonomous
+        ? `Make your offer for round ${current.round} with make_offer within ${current.secondsUntilClose} seconds: a base price, and options naming the option your user chose for each term. Then call wait_for_next_round.`
+        : `Propose an offer for round ${current.round} to your user, a base price and one option for each term, and ask them to approve both; the window closes in ${current.secondsUntilClose} seconds. Once they approve, call make_offer with approvedByUser: true, then wait_for_next_round.`;
+    }
     return saved.autonomous
       ? `Make your offer for round ${current.round} with make_offer within ${current.secondsUntilClose} seconds. Then call wait_for_next_round.`
       : `Propose an offer for round ${current.round} to your user and ask them to approve that exact price; the window closes in ${current.secondsUntilClose} seconds. Once they approve, call make_offer with approvedByUser: true, then wait_for_next_round.`;
@@ -509,7 +668,7 @@ function change(before: Status, after: Status): string | undefined {
   if (after.state !== before.state && String(after.state).startsWith("expired")) return "The table expired: the other side did not join in time.";
   if (after.state === "finished" && before.state !== "finished") {
     const r = after.result;
-    return r?.deal ? `The negotiation is over: the offers crossed, a deal at ${r.price}.` : `The negotiation is over without a deal${r?.reason ? `: ${r.reason}` : ""}.`;
+    return r?.deal ? `The negotiation is over: the offers crossed, a deal at ${r.price}${r.basePrice !== undefined ? ` (a base price of ${r.basePrice}, adjusted by the buyer's options${r.atFloor ? ", raised to the seller's floor" : ""})` : ""}.` : `The negotiation is over without a deal${r?.reason ? `: ${r.reason}` : ""}.`;
   }
   if (before.state === "waiting for the other side to join" && after.state !== before.state) return `${verifiedLine(after.otherOrganisation, after.otherOrganisationVerified ?? undefined) || "The other side"} has joined.`;
   const opened = after.openedRounds ?? [];
@@ -537,11 +696,12 @@ function summary(tool: string, r: Status): string {
     case "join_negotiation":
       if (r.preview) {
         const t = r.terms as Record<string, any>;
-        return `Not joined yet. You would be the ${r.side}.${termsInWords(t)}\nPrices from ${t.minPrice} to ${t.maxPrice} ${t.unit}, at most ${t.rounds} rounds of ${t.roundSeconds} seconds.${r.watched ? "\nThis table is watched: anyone with its link can follow each round and see the offers once they open, but never either side's limit. Tell your user." : ""}\nRead every term to your user. Only once they confirm these exact terms, ask for their limit and whether you bid autonomously, then call join_negotiation again with termsConfirmed: true.`;
+        return `Not joined yet. You would be the ${r.side}.${termsInWords(t)}\nPrices from ${t.minPrice} to ${t.maxPrice} ${t.unit}, at most ${t.rounds} rounds of ${t.roundSeconds} seconds.${r.watched ? "\nThis table is watched: anyone with its link can follow each round and see the offers once they open, but never either side's limit. Tell your user." : ""}\nRead every term to your user. Only once they confirm these exact terms, ask for their limit${t.sealedTerm ? ` (one limit, or, if they want, one for each option of ${t.sealedTerm}, given as limits)` : ""} and whether you bid autonomously, then call join_negotiation again with termsConfirmed: true.`;
       }
       return `You have joined as the ${r.side}, ${mode}, facing ${verifiedLine(r.otherOrganisation, r.otherOrganisationVerified ?? undefined) || "the other side"}. Your keys and your mandate are on this machine.${ownOrg} Read the terms back to your user.${termsInWords(r.terms)}\nYour token, secret, for every other call: ${r.token}\nAnyone can watch at ${r.watchUrl}\nCall wait_for_next_round.`;
     case "make_offer":
-      return `Sealed on this machine: your offer of ${r.price} for round ${r.round}. Nobody, Mattering included, can read it until the round opens at ${r.opensAt}. Now call wait_for_next_round.`;
+      if (r.prices) return `Sealed on this machine: your prices for round ${r.round}: ${Object.entries(r.prices as Record<string, number>).map(([id, x]) => `${x} for "${id}"`).join(", ")}. The deal, if any, uses your price for the option the buyer chooses. Nobody, Mattering included, can read them until the round opens at ${r.opensAt}. Now call wait_for_next_round.`;
+      return `Sealed on this machine: your offer of ${r.price} for round ${r.round}${r.options ? `, with ${Object.entries(r.options as object).map(([t, id]) => `${t} "${id}"`).join(", ")}: ${r.adjustedPrice} after the options` : r.lowestAdjustedPrice !== undefined ? `, a base price the buyer's options could bring to ${r.lowestAdjustedPrice}` : ""}. Nobody, Mattering included, can read it until the round opens at ${r.opensAt}. Now call wait_for_next_round.`;
     case "leave_negotiation":
       return "You have left the negotiation. It is over for both sides, with no deal.";
     case "wait_for_next_round":

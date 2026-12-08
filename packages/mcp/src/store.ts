@@ -27,7 +27,9 @@ export interface StoredOrganisation {
 export interface StoredSession {
   secrets: ParticipantSecrets;
   side: "buyer" | "seller";
-  limit: number;
+  /** The one limit, or, at a table with a sealed term, the limit for each option of it. */
+  limit?: number;
+  limits?: Record<string, number>;
   autonomous: boolean;
   /** This side opened the table: it holds the other side's invite until that side joins. */
   opener: boolean;

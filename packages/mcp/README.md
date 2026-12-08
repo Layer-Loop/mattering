@@ -54,7 +54,7 @@ Then ask, for example: "Open a negotiation to sell 200 pallets of A4 paper, betw
 | `start_negotiation` | Opens a table and takes one side. Returns your token (`tok_…`, secret) and an invite for the other party |
 | `join_negotiation` | Shows a table's terms from an invite, then joins once you confirm them |
 | `wait_for_next_round` | Waits until something changes, and says what to do next |
-| `make_offer` | Seals this round's offer, within your limit; with your approval if you asked to approve each one |
+| `make_offer` | Seals this round's offer, within your limit; with your approval if you asked to approve each one. With options, the buyer names its choices; with a sealed term, the seller seals a price per option |
 | `negotiation_status` | Where the table stands, and the result, checked here |
 | `leave_negotiation` | Walks away, for both sides, with no deal |
 
