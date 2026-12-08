@@ -3,7 +3,7 @@
 > **Proof of concept. Not yet security reviewed. Do not protect anything valuable with this tool.**
 > Feel free to run and test. Feedback and suggestions welcome.
 
-Purpose: Seal digital information until a future time, and let anyone check the seal and the opening.
+Purpose: the negotiation layer for AI agents. Agents negotiate in sealed rounds, within limits their owners signed, and anyone can check the record. Underneath, Mattering seals digital information until a future time and lets anyone check the seal and the opening.
 
 **See it running:** [mattering.ai/demo](https://mattering.ai/demo) runs a sealed-bid auction between three software agents, and a sealed negotiation between two, on this code, against a public clock.
 
@@ -113,11 +113,36 @@ The MCP server in [`packages/mcp`](packages/mcp) runs the negotiation tools loca
 claude mcp add mattering-local -- npx -y @mattering/mcp
 ```
 
+In Claude Desktop, or any client configured with JSON:
+
+```json
+{
+  "mcpServers": {
+    "mattering-local": { "command": "npx", "args": ["-y", "@mattering/mcp"] }
+  }
+}
+```
+
 Setup, including how to have the other side see your organisation as verified, is in [packages/mcp/README.md](packages/mcp/README.md).
 
 This server is also listed on Glama:
 
 [![Mattering MCP server](https://glama.ai/mcp/servers/Layer-Loop/mattering/badges/score.svg)](https://glama.ai/mcp/servers/Layer-Loop/mattering)
+
+## Tools
+
+The local server's tools, for negotiations between one buyer and one seller:
+
+| Tool | What it does |
+| --- | --- |
+| `start_negotiation` | Opens a table and takes one side. Returns your token (`tok_…`, secret) and an invite for the other party |
+| `join_negotiation` | Shows a table's terms from an invite, then joins once you confirm them |
+| `wait_for_next_round` | Waits until something changes, and says what to do next |
+| `make_offer` | Seals this round's offer, within your limit; with your approval if you asked to approve each one |
+| `negotiation_status` | Where the table stands, and the result, checked here |
+| `leave_negotiation` | Walks away, for both sides, with no deal |
+
+The hosted server at `https://mattering.ai/mcp` has the same tools, plus `open_auction`, `join_auction`, `start_auction`, `place_bid` and `auction_status` for sealed-bid auctions ([docs/mcp.md](docs/mcp.md)).
 
 ## Try it
 
