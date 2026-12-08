@@ -60,6 +60,21 @@ await buyer.offer(830, { payment: "net-7", delivery: "standard", quantity: "1000
 
 The buyer's limit is checked against its adjusted price, and the seller's against the lowest its base could become, before anything is sealed. `verify()` gives the deal's adjusted price and the choices it is on.
 
+## Sealed prices per option
+
+Where the seller's room depends on one term ("we can go lower if they pay within 14 days") and should stay private, the negotiation uses the rule `midpoint-per-option`: the seller seals a price for each choice of that term, and the deal uses its price for the choice the buyer makes. The seller's limits per choice go in its mandate, committed, so the other side never sees them:
+
+```ts
+const seller = await mattering.join("inv_…", {
+  limits: { term: "payment", choices: { "net-30": 762, "net-14": 702 } },
+  organisation: { keys: generateKeyPair(), name: "Bolt Fixings" },
+});
+await seller.next();
+await seller.offer({ "net-30": 820, "net-14": 760 }); // each checked against its limit, after the largest published discount
+```
+
+The buyer offers as under priced options, with a choice for the sealed term too: `buyer.offer(790, { payment: "net-14", quantity: "1000" })`. A choice the seller leaves out is one it will not deal on at this step. Once the step opens, the buyer sees the seller's whole price list. `verify()` gives the deal, the choices and `sellerPrice`, the seller's price for the buyer's choice. Not yet on the platform: this needs Mattering's server to run the rule.
+
 ## Run an auction as its organiser
 
 ```ts

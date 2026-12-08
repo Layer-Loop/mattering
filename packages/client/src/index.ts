@@ -19,6 +19,9 @@
  * - priced options: where the seller has priced its options (a version 2
  *   sheet), a buyer's choices are sealed with its offer, and each side's
  *   limit is checked here against the adjusted price before anything is sent;
+ * - sealed prices per option: where the seller's room depends on one term
+ *   (rule `midpoint-per-option`), it seals a price for each choice, and each
+ *   price is checked here against its limit for that choice;
  * - the result: `verify` works it out from the log's evidence with
  *   `@mattering/core` and says whether it matches what the server reported.
  *
@@ -36,26 +39,29 @@ import {
   termSheetHash,
   termSheetProblem,
   verifyAuction,
+  hasOptions,
   type AdjustedPrice,
+  type AnyMandateOpening,
   type AuctionInputs,
   type BeaconInfo,
   type KeyPair,
   type Mandate,
   type MandateOpening,
   type NegotiationPolicy,
+  type OptionTerm,
   type SealedAuctionPolicy,
   type Side,
   type TermChoices,
   type TermSheet,
   type VerifierPolicy,
 } from "@mattering/core";
-import { discloseStep, prepareOffer, verifyNegotiation, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
+import { discloseStep, prepareOffer, verifyNegotiation, withFileKeys, type SealedPrices, type StepInputs } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo } from "@mattering/core/recipients";
 
 export const DEFAULT_BASE_URL = "https://mattering.ai/api/v1";
 
 export { adjustedPrice, lowestAdjustedPrice };
-export type { AdjustedPrice, TermChoices };
+export type { AdjustedPrice, SealedPrices, TermChoices };
 
 /** The choice each option term defaults to: the one the base price assumes. Empty if the sheet has no options. */
 export function defaultChoices(sheet: TermSheet): TermChoices {
@@ -176,6 +182,8 @@ export interface Verification {
         reason?: string;
         /** Priced options: the midpoint base price, the buyer's choices, the adjustments added up, and whether the seller's floor set the price. */
         basePrice?: number;
+        /** Sealed prices per option: the seller's price for the buyer's choice of the sealed term, the one the midpoint used. */
+        sellerPrice?: number;
         options?: TermChoices;
         basisPoints?: number;
         perUnit?: number;
@@ -214,7 +222,7 @@ export interface ParticipantSecrets {
   signingKey?: string;
   identity?: string;
   recipient?: string;
-  opening?: MandateOpening;
+  opening?: AnyMandateOpening;
   /** The hash of the term sheet this participant joined on, if the session has one. Every round's policy must name it. */
   termSheet?: string;
 }
@@ -236,6 +244,15 @@ export interface JoinOptions {
    */
   limit?: number;
   /**
+   * Negotiations under the rule `midpoint-per-option`: this side's limit for
+   * each choice of the sealed term, instead of one `limit`, such as
+   * `{ term: "payment", choices: { "net-30": 762, "net-14": 702 } }`. A choice
+   * left out is one this side has no authority to deal on. Client-sealed with
+   * `organisation`: a version 3 mandate is issued here. Server-sealed: sent
+   * for the server to issue it, where the platform supports the rule.
+   */
+  limits?: { term: OptionTerm; choices: Record<string, number> };
+  /**
    * Client-sealed negotiations: the organisation's key and name, to issue this
    * agent's mandate here. With `domain`, the mandate names it (version 2), and
    * the server checks on joining that the domain publishes the organisation's
@@ -243,7 +260,7 @@ export interface JoinOptions {
    */
   organisation?: { keys: KeyPair; name: string; domain?: string; expires?: number };
   /** Client-sealed negotiations: a mandate already issued for `signingKey`, and its opening. */
-  mandate?: { mandate: Mandate; opening: MandateOpening; signingKey: string };
+  mandate?: { mandate: Mandate; opening: AnyMandateOpening; signingKey: string };
   /** An approval from your company's people for this negotiation (`approvals.request`). Sent with your API key. */
   approval?: string;
   /**
@@ -406,8 +423,9 @@ export class Mattering {
     const secrets: Omit<ParticipantSecrets, "token" | "role"> = { kind: "participant", sessionId, ...(sheet ? { termSheet: sheet } : {}) };
     if (before.sealing === "server") {
       if (negotiation) {
-        if (options.limit === undefined) throw new MatteringApiError("invalid", "a server-sealed negotiation needs this side's limit: join(invitation, { limit })", 400);
-        body.limit = options.limit;
+        if ((options.limit === undefined) === (options.limits === undefined)) throw new MatteringApiError("invalid", "a server-sealed negotiation needs this side's limit: join(invitation, { limit }), or its limits per choice: { limits }", 400);
+        if (options.limits) body.limits = options.limits;
+        else body.limit = options.limit;
         if (options.discloseLimit) body.discloseLimit = true;
       }
     } else {
@@ -423,18 +441,20 @@ export class Mattering {
           body.mandate = options.mandate.mandate;
           secrets.opening = options.mandate.opening;
         } else if (options.organisation) {
-          if (options.limit === undefined) throw new MatteringApiError("invalid", "issuing a mandate needs this side's limit", 400);
+          if ((options.limit === undefined) === (options.limits === undefined)) throw new MatteringApiError("invalid", "issuing a mandate needs this side's limit, or its limits per choice, not both", 400);
           // A mandate names the side; the invitation says which.
           const { role } = await this.request<{ role: Side }>("GET", `/sessions/${sessionId}/invitation?code=${encodeURIComponent(invitation)}`);
-          const issued = issueMandate(options.organisation.keys, {
+          const common = {
             organisationName: options.organisation.name,
             ...(options.organisation.domain ? { domain: options.organisation.domain } : {}),
             agent: signer.publicKey,
             side: role,
             unit: String(before.terms.unit),
-            limit: options.limit,
             expires: options.organisation.expires ?? Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
-          });
+          };
+          const issued = options.limits
+            ? issueMandate(options.organisation.keys, { ...common, term: options.limits.term, limits: options.limits.choices })
+            : issueMandate(options.organisation.keys, { ...common, limit: options.limit! });
           body.mandate = issued.mandate;
           secrets.opening = issued.opening;
         }
@@ -495,7 +515,8 @@ export class Mattering {
     const result = await verifyNegotiation(rounds, withFileKeys(bundle.fileKeys), this.verifier);
     if (!result.ok || !result.outcome) return { ok: false, problem: result.problem ?? "the evidence does not check out" };
     const o = result.outcome;
-    const priced = o.deal && o.basePrice !== undefined ? { basePrice: o.basePrice, options: o.options!, basisPoints: o.basisPoints!, perUnit: o.perUnit!, atFloor: o.atFloor! } : {};
+    const perOption = (rounds.at(-1) as StepInputs).policy.rule === "midpoint-per-option";
+    const priced = o.deal && o.basePrice !== undefined ? { basePrice: o.basePrice, ...(perOption ? { sellerPrice: o.sellerOffer! } : {}), options: o.options!, basisPoints: o.basisPoints!, perUnit: o.perUnit!, atFloor: o.atFloor! } : {};
     const outcome: { deal: boolean; price?: number; round: number; reason?: string } = o.deal ? { deal: true, price: o.price, round: o.step, ...priced } : { deal: false, round: o.step, reason: o.reason };
     const said = reported as { deal?: boolean; price?: number; round?: number } | null | undefined;
     return { ok: true, outcome, ...terms, ...(said ? { matchesReported: said.deal === outcome.deal && said.round === outcome.round && (said.price ?? null) === (outcome.price ?? null) } : {}) };
@@ -602,14 +623,22 @@ export class Participant {
    * term (`defaultChoices(sheet)` gives the ones the base assumes). The buyer's
    * limit is checked against the adjusted price; the seller's, which names no
    * choices, against the lowest the buyer's choices could make it.
+   *
+   * Where the seller's room depends on one term (rule `midpoint-per-option`),
+   * the seller gives a price for each choice of the sealed term instead of
+   * one price (`{ "net-30": 820, "net-14": 760 }`); a choice it leaves out is
+   * one it will not deal on at this step. Each price is checked against the
+   * limit for its choice. The buyer offers as under priced options, choosing
+   * for the sealed term too.
    */
-  async offer(price: number, choices?: TermChoices): Promise<Record<string, unknown>> {
+  async offer(price: number | SealedPrices, choices?: TermChoices): Promise<Record<string, unknown>> {
     const view = await this.state();
-    // Server-sealed: the server holds the keys, seals, and checks the limit on the adjusted price.
-    if (view.sealing === "server") return this.post("/bids", { price, ...(choices ? { options: choices } : {}) });
+    // Server-sealed: the server holds the keys, seals, and checks the limits on the adjusted price.
+    if (view.sealing === "server") return this.post("/bids", { ...(typeof price === "number" ? { price } : { prices: price }), ...(choices ? { options: choices } : {}) });
     const policy = (await this.policy(view)) as NegotiationPolicy;
     const keys = generateKeyPair(this.saved.signingKey!);
-    if (policy.rule !== "midpoint-then-options") {
+    if (!hasOptions(policy.rule)) {
+      if (typeof price !== "number") throw new MatteringApiError("invalid", "this negotiation's rule takes one price, not a price per choice", 400);
       if (choices) throw new MatteringApiError("invalid", "this negotiation's rule takes no options", 400);
       return this.post("/bids", await prepareOffer(policy, this.role as Side, price, keys, this.saved.opening));
     }
