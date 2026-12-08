@@ -48,6 +48,7 @@ import {
   type BeaconInfo,
   type Envelope,
   type MandateOpening,
+  type AnyMandateOpening,
   type Release,
   type Side,
   keysFromTxt,
@@ -207,6 +208,18 @@ test("vectors: a priced negotiation step gives the recorded adjusted price", asy
   assert.deepEqual(result.outcome, v.expected.outcome);
   assert.deepEqual(result.checks.map((c) => c.name), v.expected.checks);
   assert.deepEqual(result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price, options: o.options ?? null, mandate: o.mandate, status: o.status })), v.expected.offers);
+  const withoutSheet = await verifyNegotiationStep(v.evidence as StepInputs, withFileKeys(v.fileKeys), testPolicy);
+  assert.equal(withoutSheet.checks.find((c) => c.name === "term-sheet")?.ok, false);
+});
+
+test("vectors: a step under midpoint-per-option uses the seller's price for the buyer's choice", async () => {
+  const v = load("per-option-negotiation.json");
+  const evidence = { ...(v.evidence as StepInputs), termSheet: v.termSheet };
+  const result = await verifyNegotiationStep(evidence, withFileKeys(v.fileKeys), testPolicy, v.openings as Record<Side, AnyMandateOpening>);
+  assert.equal(result.ok, v.expected.ok);
+  assert.deepEqual(result.outcome, v.expected.outcome);
+  assert.deepEqual(result.checks.map((c) => c.name), v.expected.checks);
+  assert.deepEqual(result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price ?? null, prices: o.prices ?? null, options: o.options ?? null, mandate: o.mandate, status: o.status })), v.expected.offers);
   const withoutSheet = await verifyNegotiationStep(v.evidence as StepInputs, withFileKeys(v.fileKeys), testPolicy);
   assert.equal(withoutSheet.checks.find((c) => c.name === "term-sheet")?.ok, false);
 });

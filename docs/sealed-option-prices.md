@@ -1,6 +1,6 @@
 # Sealed prices per option: room to move that depends on the terms
 
-**Specification, decided 7 December 2026 (section 8).** Nothing here is built yet. It follows [priced-options.md](priced-options.md), which is built: there the seller *publishes* what each option is worth. Here the seller keeps that private.
+**Specification, decided 7 December 2026 (section 8).** The protocol part is built in Core ([protocol.md](protocol.md) sections 9.2 and 10.4; claim 75). The SDK, the local MCP server and Mattering Cloud are not yet. It follows [priced-options.md](priced-options.md), which is built: there the seller *publishes* what each option is worth. Here the seller keeps that private.
 
 ## 1. The problem
 
