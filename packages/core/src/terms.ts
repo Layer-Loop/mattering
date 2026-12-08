@@ -44,6 +44,24 @@ export const TERM_LIBRARY = {
   quantity: { key: "units", min: 1, max: Number.MAX_SAFE_INTEGER, meaning: "This many units." },
 } as const;
 export type OptionTerm = keyof typeof TERM_LIBRARY;
+
+/**
+ * Other ways a term's value may be measured. A term's choices all use the
+ * same one: the library's own key, or one of these. Payment measured from
+ * the deal rather than from an invoice suits paying an invoice early, where
+ * the invoice already exists.
+ */
+export const TERM_MEASURES: Record<OptionTerm, readonly { key: string; min: number; max: number; meaning: string }[]> = {
+  payment: [{ key: "withinDaysOfDeal", min: 0, max: 365, meaning: "Paid at most this many days after the deal; earlier is allowed." }],
+  delivery: [],
+  quantity: [],
+};
+
+/** Every way a term's value may be measured: the library's own key first. */
+export function termMeasures(term: OptionTerm): readonly { key: string; min: number; max: number; meaning: string }[] {
+  const { key, min, max, meaning } = TERM_LIBRARY[term];
+  return [{ key, min, max, meaning }, ...TERM_MEASURES[term]];
+}
 export const OPTION_LIMITS = { minChoices: 2, maxChoices: 6, minBasisPoints: -5000, maxBasisPoints: 5000 } as const;
 
 /** A change to the unit price when a choice is taken: basis points of the base price (-200 is 2% off), a fixed amount per unit, or both. */
@@ -170,7 +188,8 @@ function assertOptions(s: Record<string, unknown>): void {
     seen.add(term);
     // A term with choices is not also fixed elsewhere in the sheet.
     if (s[term] !== undefined) fail(term, `want it absent: the sheet offers choices for ${term}`);
-    const { key, min, max } = TERM_LIBRARY[term];
+    const measures = termMeasures(term);
+    let measure: (typeof measures)[number] | undefined;
     const choices = option.choices;
     if (!Array.isArray(choices) || choices.length < OPTION_LIMITS.minChoices || choices.length > OPTION_LIMITS.maxChoices) {
       fail(`${at}.choices`, `want ${OPTION_LIMITS.minChoices} to ${OPTION_LIMITS.maxChoices} choices`);
@@ -183,6 +202,10 @@ function assertOptions(s: Record<string, unknown>): void {
       const choice = exactKeys(c, cat, ["id", "value"], ["adjust"]);
       if (typeof choice.id !== "string" || !CHOICE_ID.test(choice.id)) fail(`${cat}.id`, "want lowercase letters, digits and hyphens, at most 32 characters");
       ids.add(choice.id as string);
+      // One measure for the whole term, set by its first choice.
+      const keys = choice.value !== null && typeof choice.value === "object" && !Array.isArray(choice.value) ? Object.keys(choice.value) : [];
+      measure ??= measures.find((m) => keys.length === 1 && keys[0] === m.key) ?? measures[0]!;
+      const { key, min, max } = measure;
       values.add(integer(exactKeys(choice.value, `${cat}.value`, [key])[key], `${cat}.value.${key}`, min, max));
       let basisPoints = 0;
       if (choice.adjust !== undefined) {

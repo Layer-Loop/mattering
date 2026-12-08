@@ -75,7 +75,7 @@ const TERMS = {
       items: {
         type: "object",
         properties: {
-          term: { type: "string", enum: ["payment", "delivery", "quantity"], description: "payment: days after invoice (netDays); delivery: at most this many days after the deal (withinDays); quantity: units." },
+          term: { type: "string", enum: ["payment", "delivery", "quantity"], description: "payment: days after invoice (netDays), or days after the deal (withinDaysOfDeal), the same for every choice; delivery: at most this many days after the deal (withinDays); quantity: units." },
           default: str("The id of the option the base price assumes."),
           choices: {
             type: "array",
@@ -83,7 +83,7 @@ const TERMS = {
               type: "object",
               properties: {
                 id: str("A short id: lowercase letters, digits and hyphens, e.g. 'net-7'."),
-                value: { type: "object", description: "{ netDays } for payment, { withinDays } for delivery, { units } for quantity, whole numbers." },
+                value: { type: "object", description: "{ netDays } or { withinDaysOfDeal } for payment, { withinDays } for delivery, { units } for quantity, whole numbers." },
                 adjust: { type: "object", description: "Optional, published change to the unit price: basisPoints (-200 is 2% off; -5000 to 5000) and/or perUnit (a whole amount per unit, + or -). None for the sealed term's options.", properties: { basisPoints: { type: "integer" }, perUnit: { type: "integer" } }, additionalProperties: false },
               },
               required: ["id", "value"],
@@ -261,7 +261,7 @@ function sheetOf(item: unknown, terms: unknown): Record<string, unknown> | undef
 /** A version 2 sheet's options, one line per term, and the floor; the sealed term's options without prices. */
 function optionsInWords(s: Record<string, any>, sealedTerm?: string): string[] {
   if (!Array.isArray(s.options)) return [];
-  const value = (v: Record<string, number>) => (v.netDays !== undefined ? `payment due ${v.netDays} days after invoice` : v.withinDays !== undefined ? `delivered within ${v.withinDays} days` : `${v.units} units`);
+  const value = (v: Record<string, number>) => (v.netDays !== undefined ? `payment due ${v.netDays} days after invoice` : v.withinDaysOfDeal !== undefined ? `paid within ${v.withinDaysOfDeal} days of the deal` : v.withinDays !== undefined ? `delivered within ${v.withinDays} days` : `${v.units} units`);
   const adjust = (a?: { basisPoints?: number; perUnit?: number }) =>
     [a?.basisPoints ? `${a.basisPoints < 0 ? `${-a.basisPoints / 100}% off` : `${a.basisPoints / 100}% more`}` : "", a?.perUnit ? `${a.perUnit < 0 ? `${-a.perUnit} less` : `${a.perUnit} more`} per unit` : ""].filter(Boolean).join(" and ") || "the base price";
   type Option = { term: string; default: string; choices: { id: string; value: Record<string, number>; adjust?: { basisPoints?: number; perUnit?: number } }[] };

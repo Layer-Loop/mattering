@@ -214,3 +214,13 @@ test("priced options: the adjusted price rises with the base, and no combination
   steep.options![1]!.choices[1]!.adjust = { perUnit: -1000 };
   assert.equal(adjustedPrice(steep, 100, { payment: "net-30", delivery: "express", quantity: "500" }).price, 0);
 });
+
+test("terms: payment may be measured from the deal (withinDaysOfDeal) instead of from an invoice, one measure for the whole term", async () => {
+  const { assertTermSheet, termMeasures } = await import("@mattering/core");
+  const early = (choices: unknown[]) => ({ format: "mattering.term-sheet/2", title: "Pay invoice INV-2041 early", options: [{ term: "payment", default: "within-7", choices }] });
+  assert.doesNotThrow(() => assertTermSheet(early([{ id: "within-7", value: { withinDaysOfDeal: 7 } }, { id: "today", value: { withinDaysOfDeal: 0 } }])));
+  assert.throws(() => assertTermSheet(early([{ id: "within-7", value: { withinDaysOfDeal: 7 } }, { id: "net-30", value: { netDays: 30 } }])), /options\[0\]\.choices\[1\]\.value: want withinDaysOfDeal/);
+  assert.throws(() => assertTermSheet(early([{ id: "within-7", value: { withinDaysOfDeal: 400 } }, { id: "today", value: { withinDaysOfDeal: 0 } }])), /withinDaysOfDeal: want a whole number from 0 to 365/);
+  assert.throws(() => assertTermSheet({ ...early([]), options: [{ term: "delivery", default: "a", choices: [{ id: "a", value: { withinDaysOfDeal: 3 } }, { id: "b", value: { withinDaysOfDeal: 1 } }] }] }), /want withinDays/, "only payment has another measure");
+  assert.deepEqual(termMeasures("payment").map((m) => m.key), ["netDays", "withinDaysOfDeal"]);
+});
