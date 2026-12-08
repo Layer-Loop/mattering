@@ -419,10 +419,11 @@ Version 2 (`"format": "mattering.term-sheet/2"`) is version 1 plus two fields, r
   | Term | Value | Meaning |
   | --- | --- | --- |
   | `payment` | `{ "netDays": 0–365 }` | Payment is due this many days after the invoice |
+  | `payment` | `{ "withinDaysOfDeal": 0–365 }` | Paid at most this many days after the deal; earlier is allowed. For paying an invoice that already exists early |
   | `delivery` | `{ "withinDays": 0–365 }` | Delivered at most this many days after the deal; earlier is allowed |
   | `quantity` | `{ "units": 1 or more }` | This many units |
 
-  An entry is `{ term, default, choices }`. `choices` has two to six choices `{ id, value, adjust? }`, with distinct ids (lowercase letters, digits and hyphens, at most 32 characters) and distinct values; `default` is one of the ids. `adjust`, if present, is `{ basisPoints?, perUnit? }` with at least one of them: `basisPoints` a whole number from −5000 to 5000 (−200 is 2% off the base price), `perUnit` a whole number of minor units per unit, positive or negative. A term with choices is not also fixed in the sheet: `quantity` choices replace `quantity`, and `payment` or `delivery` choices replace the free-text field of the same name. A sheet is refused if the lowest `basisPoints` of each term add up to −10000 or less, so that no combination reaches −100%.
+  All of a term's choices use the same value: `payment` is measured either from the invoice (`netDays`) or from the deal (`withinDaysOfDeal`), never both in one sheet. An entry is `{ term, default, choices }`. `choices` has two to six choices `{ id, value, adjust? }`, with distinct ids (lowercase letters, digits and hyphens, at most 32 characters) and distinct values; `default` is one of the ids. `adjust`, if present, is `{ basisPoints?, perUnit? }` with at least one of them: `basisPoints` a whole number from −5000 to 5000 (−200 is 2% off the base price), `perUnit` a whole number of minor units per unit, positive or negative. A term with choices is not also fixed in the sheet: `quantity` choices replace `quantity`, and `payment` or `delivery` choices replace the free-text field of the same name. A sheet is refused if the lowest `basisPoints` of each term add up to −10000 or less, so that no combination reaches −100%.
 - **`adjustedPriceAtLeast`**, optional: a whole number, the seller's floor.
 
 The hash is computed as for version 1, with the same label; the `format` field tells the versions apart.

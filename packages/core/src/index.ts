@@ -188,6 +188,8 @@ export {
   TERM_SHEET_LIMITS,
   TERM_SHEET_FORMAT_V2,
   TERM_LIBRARY,
+  TERM_MEASURES,
+  termMeasures,
   OPTION_LIMITS,
   assertTermSheet,
   attachmentDigest,
