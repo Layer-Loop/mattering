@@ -151,7 +151,7 @@ export function assertTermSheet(sheet: unknown): asserts sheet is TermSheet {
   if (canonicalBytes(s).length > TERM_SHEET_LIMITS.maxBytes) fail("$", `too large, over ${TERM_SHEET_LIMITS.maxBytes} bytes`);
 }
 
-const CHOICE_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
+export const CHOICE_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const integer = (value: unknown, field: string, min: number, max: number): number =>
   Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max ? (value as number) : fail(field, `want a whole number from ${min} to ${max}`);
 

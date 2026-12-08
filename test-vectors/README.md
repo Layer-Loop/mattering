@@ -20,6 +20,7 @@ Known inputs and outputs for Mattering's formats, so that another implementation
 | `term-sheet.json` | A term sheet, its canonical form and hash, an attachment fixed by its SHA-256, and the hash after one term changes | recorded once |
 | `priced-options.json` | A version 2 term sheet with the seller's priced options, its canonical form and hash, three adjusted prices (one at the floor) and a lowest adjusted price | recorded once |
 | `priced-negotiation.json` | One step of a sealed negotiation under the `midpoint-then-options` rule and both firms' mandates: the term sheet, the evidence, the disclosed file keys, the openings, and the outcome at the adjusted price | recorded once |
+| `per-option-negotiation.json` | One step of a sealed negotiation under the `midpoint-per-option` rule: the seller's version 3 offer with a price per payment choice, its version 3 mandate with a limit per choice, the term sheet, the evidence, the disclosed file keys, the openings, and the outcome | recorded once |
 
 "Recorded once" means the encryption is randomised by design (tlock and age), so running the generator again produces different but equally valid vectors. The recorded ones are what is published.
 

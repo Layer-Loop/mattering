@@ -321,6 +321,25 @@ The envelope's context is `{ kind: "mattering.offer/2", policyHash, side }`; a v
 
 **Limits** (section 10) apply to the adjusted price. Before sealing, the buyer's software checks the adjusted price of its own base with its own choices; the seller's checks the lowest adjusted price of its base, since it does not know the buyer's choices. The deal's base is never above the buyer's or below the seller's, and adjusted prices never fall as the base rises, so the deal is within what each side checked. Judged with a disclosed opening, the buyer's offer is within its mandate if the adjusted price of its base under its choices is; the seller's, if the adjusted price of its base under the buyer's choices is, or its lowest adjusted price when the buyer's offer is not valid.
 
+### 9.2 Sealed prices per option: the `midpoint-per-option` rule
+
+Under this rule the seller's room to move depends on one term, and stays sealed: the seller seals a price for each choice of that term, the buyer seals a price and its choices, and the deal uses the seller's price for the choice the buyer made (design and reasons: [sealed-option-prices.md](sealed-option-prices.md)).
+
+**Policy.** `rule` is `"midpoint-per-option"`, and the policy names a version 2 `termSheet`, as in section 9.1, and the **sealed term**: `sealedTerm`, one of the term library's terms (section 10.3). The sheet must offer choices for that term, and none of them may carry an `adjust`: the term's effect on the price is in the seller's sealed prices, not on the sheet. Under any other rule a policy with `sealedTerm` is malformed. `minPrice` and `maxPrice` bound the buyer's price and every price the seller seals.
+
+**Offer version 3**, the sealed payload:
+
+```text
+seller: { format: "mattering.offer/3", policyHash, side: "seller", signer, prices: { <choice id>: price, … } }
+buyer:  { format: "mattering.offer/3", policyHash, side: "buyer",  signer, price, options }
+```
+
+The envelope's context is `{ kind: "mattering.offer/3", policyHash, side }`; a version 1 or 2 offer under this rule is refused while sealed, by its context. The **seller's** `prices` names one or more choices of the sealed term, and no other key, each with a whole price in range; a choice it leaves out is one it will not deal on at this step. The **buyer's** `options` is as in offer version 2: a choice for every option term, the sealed term included.
+
+**Judging.** As in section 9.1, the judge needs the sheet (check `term-sheet`). Offers are valid as above. If both are valid, the seller's price is its price for the buyer's choice of the sealed term; if it gave none, there is no deal at this step. If the buyer's price is at least that price, there is a deal: the base price is their midpoint, rounded down, and the deal price is that base's adjusted price under the buyer's choices (section 10.3). The sealed term adds nothing to the adjustment, since its choices carry none. The result records, as in section 9.1, the base price, the choices and the adjusted price, and as the seller's offer the price that was used. Once a step opens, both parties see the seller's whole price list, as any offer opens whole.
+
+**Limits.** Each side's limit applies to the adjusted price. Before sealing, the buyer's software checks the adjusted price of its price under its choices, against its single limit or, with a version 3 mandate, against its limit for its choice of the sealed term. The seller's software checks each of its prices against its limit for that choice (or its single limit), at the lowest adjusted price of that price, since it does not know the buyer's other choices. Judged with a disclosed opening, the buyer's offer is within its mandate as just described; the seller's, if every price it sealed, adjusted under the buyer's choices (or at its lowest adjusted price when the buyer's offer is not valid), is within its limit for that price's choice.
+
 ## 10. Agent mandates
 
 A **mandate** is an organisation's signed statement that an agent's key may negotiate for it, on one side, in one unit, up to a limit, until a time (label `mattering/mandate/v1`, signed with the organisation's Ed25519 key):
@@ -410,7 +429,21 @@ The hash is computed as for version 1, with the same label; the `format` field t
 
 **The adjusted price.** For a base price *b* and one choice per term, the chosen `basisPoints` add up to *B* and the chosen `perUnit` amounts to *U*. The adjusted unit price is ⌊(*b* × (10000 + *B*) + 10000 × *U*) ÷ 10000⌋, computed exactly and rounded down once; never below zero; and raised to `adjustedPriceAtLeast` if it is below it (`adjustedPrice`). Because no combination reaches −100%, the adjusted price never falls as the base price rises. The **lowest adjusted price** of a base is the lowest it can become under any combination: with adjustments adding up, that takes, for each term, the choice that lowers the price most (`lowestAdjustedPrice`). It is what a seller checks its limit against, since it seals before it knows the buyer's choices.
 
-The negotiation rule that applies these prices, `midpoint-then-options`, and the offers that carry the buyer's choices are in section 9.1. Priced options in sealed-bid auctions are not yet part of this protocol.
+The negotiation rule that applies these prices, `midpoint-then-options`, and the offers that carry the buyer's choices are in section 9.1. A term whose prices the seller seals instead of publishing is in section 9.2. Priced options in sealed-bid auctions are not yet part of this protocol.
+
+### 10.4 Limits per choice: mandate version 3
+
+Under the `midpoint-per-option` rule (section 9.2), a side's limit can depend on its choice of the sealed term. **Mandate version 3** commits to one limit per choice (label `mattering/mandate/v3`):
+
+```text
+{ format: "mattering.mandate/3", organisation, organisationName, domain?, agent, side, unit, term, limits: { <choice id>: <commitment>, … }, expires, signature }
+```
+
+`term` is a term from the term library; `limits` maps one to six choice ids to Pedersen commitments, each made with its own blinding, as version 1's `limit`. `domain` is optional and checked as in version 2. The **opening** is `{ limits: { <choice id>: { limit, blinding }, … } }`. A policy with a version 3 mandate is malformed unless its rule is `midpoint-per-option`, its `sealedTerm` is the mandate's `term`, and every choice the mandate names is a choice of that term in the sheet. A choice the sheet offers but the mandate does not name is one the side has no authority to deal on: an offer that would deal on it is **beyond** the mandate.
+
+Judging is as in section 10, with the limit for the choice in question (section 9.2). When a status depends on several prices, the worst one is reported, in the order undisclosed, opening invalid, beyond, within.
+
+What it adds to section 10: the other side cannot learn how the side's room varies with the term, and the organisation cannot later claim a different limit for any choice. What it does not add: anything beyond section 10. As there, an offer beyond the mandate is detected afterwards, given the opening, not prevented.
 
 ## 11. Things this design does not do
 

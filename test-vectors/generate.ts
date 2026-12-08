@@ -463,3 +463,75 @@ async function witnessWorld(name: string) {
     expected: { ok: true, outcome: result.outcome, offers: result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price, options: o.options ?? null, mandate: o.mandate, status: o.status })), checks: result.checks.map((c) => c.name) },
   });
 }
+
+// --- sealed prices per option: the midpoint-per-option rule, offer version 3 and mandate version 3 -------
+{
+  // Payment is the sealed term: its choices carry no published adjustment. Quantity is published.
+  const sheet: TermSheet = {
+    format: "mattering.term-sheet/2",
+    title: "Steel bracket B-112",
+    options: [
+      { term: "payment", default: "net-30", choices: [
+        { id: "net-30", value: { netDays: 30 } },
+        { id: "net-14", value: { netDays: 14 } },
+      ] },
+      { term: "quantity", default: "500", choices: [
+        { id: "500", value: { units: 500 } },
+        { id: "1000", value: { units: 1000 }, adjust: { basisPoints: -400 } },
+      ] },
+    ],
+  };
+  const { clock, cosigner, service } = await witnessWorld("per-option-negotiation");
+  const buyerOrg = generateKeyPair(secret("per-option buyer organisation"));
+  const sellerOrg = generateKeyPair(secret("per-option seller organisation"));
+  const buyer = { signer: generateKeyPair(secret("per-option buyer agent")), box: alice };
+  const seller = { signer: generateKeyPair(secret("per-option seller agent")), box: bob };
+  const buyerMandate = issueMandate(buyerOrg, { organisationName: "Harrow Supplies", agent: buyer.signer.publicKey, side: "buyer", unit: "GBP pence", limit: 800, expires: 4_000_000_000 });
+  const sellerMandate = issueMandate(sellerOrg, { organisationName: "Bolt Fixings", agent: seller.signer.publicKey, side: "seller", unit: "GBP pence", term: "payment", limits: { "net-30": 762, "net-14": 702 }, expires: 4_000_000_000 });
+  const policy: NegotiationPolicy = {
+    format: NEGOTIATION_POLICY_FORMAT,
+    negotiationId: "test-vector-B-112",
+    step: 1,
+    previous: "",
+    item: sheet.title,
+    unit: "GBP pence",
+    minPrice: 600,
+    maxPrice: 1_000,
+    buyer: { signer: buyer.signer.publicKey, recipient: buyer.box.recipient, mandate: buyerMandate.mandate },
+    seller: { signer: seller.signer.publicKey, recipient: seller.box.recipient, mandate: sellerMandate.mandate },
+    rule: "midpoint-per-option",
+    beacon: beacon.info,
+    closeRound: 100,
+    releaseRound: 110,
+    witness: service.publicKey,
+    origin: service.origin,
+    logFrom: 0,
+    cosigners: [cosigner.vkey],
+    cosignerThreshold: 1,
+    termSheet: termSheetHash(sheet),
+    sealedTerm: "payment",
+  };
+  await service.registerPolicy(policy);
+  const choices = { payment: "net-14", quantity: "1000" };
+  const bid = await prepareOffer(policy, "buyer", 790, buyer.signer, buyerMandate.opening, { termSheet: sheet, choices });
+  const ask = await prepareOffer(policy, "seller", { "net-30": 820, "net-14": 760 }, seller.signer, sellerMandate.opening, { termSheet: sheet });
+  for (const offer of [bid, ask]) await service.submit(offer.submission, offer.envelope);
+  clock.advanceTo(100);
+  await service.tick();
+  clock.advanceTo(110);
+  await service.tick();
+  const evidence = (await service.evidence(negotiationPolicyHash(policy))) as unknown as StepInputs;
+  const fileKeys = await discloseStep(evidence, buyer.box.identity, testVerifier);
+  const openings = { buyer: buyerMandate.opening, seller: sellerMandate.opening };
+  const result = await verifyNegotiationStep({ ...evidence, termSheet: sheet }, withFileKeys(fileKeys), testVerifier, openings);
+  if (!result.ok || !result.outcome?.deal || result.outcome.price !== 744) throw new Error(`the per-option negotiation vector does not give the worked example's deal: ${JSON.stringify(result.outcome ?? result.checks)}`);
+  write("per-option-negotiation.json", "One step of a sealed negotiation under the midpoint-per-option rule (protocol.md, section 9.2): the worked example of docs/sealed-option-prices.md. Payment is the sealed term. The seller's offer (version 3) holds a price for each payment choice; the buyer's holds its price and choices. The seller's mandate (version 3) commits to a limit per payment choice; the buyer's to one limit. alice is the buyer, bob the seller. Verifying with the sheet, the disclosed file keys and the openings must give the outcome below: the midpoint of the buyer's price and the seller's price for net-14, then 4% off for 1,000 units. Without the sheet, the term-sheet check fails.", {
+    beacon: "testBeacon",
+    policyHash: negotiationPolicyHash(policy),
+    termSheet: sheet,
+    evidence,
+    fileKeys,
+    openings,
+    expected: { ok: true, outcome: result.outcome, offers: result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price ?? null, prices: o.prices ?? null, options: o.options ?? null, mandate: o.mandate, status: o.status })), checks: result.checks.map((c) => c.name) },
+  });
+}
