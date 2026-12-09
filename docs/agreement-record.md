@@ -1,6 +1,6 @@
 # The agreement record: what was agreed, in one signed, checkable format
 
-**Decided 9 December 2026 (section 10).** Built in Core: the format, hash, signatures and checking are in `@mattering/core/agreement`, specified in [protocol.md, section 12](protocol.md#12-agreement-records). Issuing records on the platform is still to come (section 11).
+**Decided 9 December 2026 (section 10).** Built in Core: the format, hash, signatures and checking are in `@mattering/core/agreement`, specified in [protocol.md, section 12](protocol.md#12-agreement-records). Mattering's platform issues them: a session that ends in a deal has a record, read with `GET /sessions/{id}/agreement`, given by both MCP servers and by the Zapier and n8n integrations ([api.md](api.md#agreement-records)).
 
 ## 1. What it is, and why
 

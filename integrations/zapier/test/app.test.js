@@ -20,7 +20,8 @@ const ROUTES = {
   'GET /products': { products: [{ id: 'prd_1', identifier: 'LDS-BRS', name: 'Pallets, Leeds to Bristol', unit: 'GBP', version: 3 }] },
   'GET /products/LDS-BRS': { identifier: 'LDS-BRS', unit: 'GBP', fields: [{ name: 'pallets', label: 'Pallets', type: 'number' }, { name: 'collectionDate', label: 'Collection', type: 'date' }, { name: 'reference', label: 'Reference', type: 'text' }] },
   'POST /sessions': { id: 'ses_0123456789abcdef01234567', phase: 'created', invitations: [{ role: 'buyer', code: 'inv_b', label: 'Harrow Supplies' }, { role: 'seller', code: 'inv_s', label: 'Northern Haulage' }] },
-  'GET /sessions/ses_0123456789abcdef01234567/result': { phase: 'finished', outcome: { kind: 'negotiation', deal: true, round: 2, price: 940, options: { delivery: 'express' } } },
+  'GET /sessions/ses_0123456789abcdef01234567/result': { phase: 'finished', outcome: { kind: 'negotiation', deal: true, round: 2, price: 940, options: { delivery: 'express' } }, agreement: { hash: 'a619c05c', issuer: { key: '6d80', name: 'Mattering Cloud (demonstration)' }, agreedAt: '2027-01-12T10:15:00Z', acceptedBy: [] } },
+  'GET /sessions/ses_0123456789abcdef01234567/agreement': { format: 'mattering.agreement/1', price: { unit: 'GBP', price: 940 }, agreedAt: { round: 2, beaconRound: 34676224, time: '2027-01-12T10:15:00Z' }, issuer: { key: '6d80', name: 'Mattering Cloud (demonstration)' }, signature: '0f3a' },
   'POST /webhooks': { id: 'whk_0123456789abcdef', secret: 'whsec_s', url: 'https://hooks.zapier.com/1', events: ['session.finished'] },
   'DELETE /webhooks/whk_0123456789abcdef': {},
   'GET /sessions': { sessions: [{ id: 'ses_0123456789abcdef01234567', mechanism: 'negotiation', createdAt: '2027-01-14T09:30:00.000Z' }] },
@@ -91,6 +92,16 @@ test('zapier: the Negotiation ID and Approval ID dropdowns list the company\'s o
   assert.deepEqual(listedApprovals.map((a) => [a.id, a.name]), [['apr_0123456789abcdef0123', 'pending, Pallets, Leeds to Bristol (apr_0123456789abcdef0123)']]);
   assert.equal(App.searches.find_result.operation.inputFields[0].dynamic, 'session.id.name');
   assert.equal(App.searches.find_approval.operation.inputFields[0].dynamic, 'approval.id.name');
+});
+
+test('zapier: Find Agreement Record gives a deal\'s signed record, whole and as text; a negotiation without one finds nothing', async () => {
+  const [found] = await appTester(App.searches.find_agreement.operation.perform, { authData: auth(), inputData: { session_id: 'ses_0123456789abcdef01234567' } });
+  assert.deepEqual([found.id, found.hash, found.price, found.unit, found.agreedAt, found.signedBy], ['ses_0123456789abcdef01234567', 'a619c05c', 940, 'GBP', '2027-01-12T10:15:00Z', 'Mattering Cloud (demonstration)']);
+  assert.deepEqual(JSON.parse(found.recordJson), found.record);
+  assert.equal(found.record.signature, '0f3a', 'the record as Mattering signed it');
+  // Mattering answers 404 until a negotiation ends in a deal: the search finds nothing rather than failing the Zap.
+  assert.deepEqual(await appTester(App.searches.find_agreement.operation.perform, { authData: auth(), inputData: { session_id: 'ses_ffffffffffffffffffffffff' } }), []);
+  assert.equal(App.searches.find_agreement.operation.inputFields[0].dynamic, 'session.id.name');
 });
 
 const sign = (secret, body, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;

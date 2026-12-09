@@ -12,8 +12,13 @@ const SAMPLE_DEAL = {
   type: 'session.finished',
   sessionId: 'ses_0123456789abcdef01234567',
   at: '2027-01-12T10:15:00.000Z',
-  data: { kind: 'negotiation', deal: true, round: 2 },
-  result: { phase: 'finished', outcome: { kind: 'negotiation', deal: true, round: 2, price: 940, options: { delivery: 'express' } } },
+  data: { kind: 'negotiation', deal: true, round: 2, agreement: 'a619c05c0f3793d6bd31bc58f578663dabd8afd75716814396cf1df9e74f4c97' },
+  result: {
+    phase: 'finished',
+    outcome: { kind: 'negotiation', deal: true, round: 2, price: 940, options: { delivery: 'express' } },
+    // The deal's agreement record, in brief: Find Agreement Record gets the whole of it.
+    agreement: { hash: 'a619c05c0f3793d6bd31bc58f578663dabd8afd75716814396cf1df9e74f4c97', issuer: { key: '6d801dbb526614096505e1b5e7fef920909d3a5d1f7f35df564ece122137e402', name: 'Mattering Cloud (demonstration)' }, agreedAt: '2027-01-12T10:15:00Z', acceptedBy: [] },
+  },
 };
 const SAMPLE_APPROVAL = {
   id: 'evt_apr_0123456789abcdef0123_1',

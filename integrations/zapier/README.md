@@ -6,7 +6,7 @@
 
 - **Triggers (instant):** Deal Reached, with its price and the options chosen; No Deal, including cancelled and expired negotiations; Approval Requested; Approval Decided.
 - **Action:** Start Negotiation From Product. Choose a product, and Zapier asks for that product's own fields.
-- **Searches:** Find Negotiation Result; Find Approval. Map the ID from an earlier step, or choose a recent one from the list.
+- **Searches:** Find Negotiation Result; Find Agreement Record, a deal's price, terms and parties in one document signed by Mattering, whole and as JSON text; Find Approval. Map the ID from an earlier step, or choose a recent one from the list. Find Agreement Record finds nothing until a negotiation ends in a deal.
 
 The negotiating is done by the agents, and approving is done by people in the Mattering console. A Zap starts negotiations and acts on what they decide.
 
