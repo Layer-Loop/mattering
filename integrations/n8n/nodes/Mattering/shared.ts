@@ -8,7 +8,7 @@ import type { IDataObject, IExecuteFunctions, IHookFunctions, ILoadOptionsFuncti
 
 export type Caller = IExecuteFunctions | IHookFunctions | ILoadOptionsFunctions | IWebhookFunctions;
 
-export async function mattering(this: Caller, method: "GET" | "POST" | "DELETE", path: string, body?: IDataObject, qs?: IDataObject): Promise<any> {
+export async function mattering<T = IDataObject>(this: Caller, method: "GET" | "POST" | "DELETE", path: string, body?: IDataObject, qs?: IDataObject): Promise<T> {
   const credentials = await this.getCredentials("matteringApi");
   const base = String(credentials.baseUrl || "https://mattering.ai/api/v1").replace(/\/+$/, "");
   return this.helpers.httpRequestWithAuthentication.call(this, "matteringApi", {

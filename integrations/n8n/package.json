@@ -10,6 +10,10 @@
     "procurement"
   ],
   "license": "MIT",
+  "author": {
+    "name": "Mattering",
+    "email": "hello@mattering.ai"
+  },
   "homepage": "https://mattering.ai",
   "repository": {
     "type": "git",
@@ -21,9 +25,10 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp nodes/Mattering/mattering.svg dist/nodes/Mattering/",
+    "build": "tsc -p tsconfig.json && cp nodes/Mattering/*.svg dist/nodes/Mattering/",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "lint": "n8n-node lint",
+    "test": "node --import tsx --test ../tests/n8n.test.ts"
   },
   "n8n": {
     "n8nNodesApiVersion": 1,
@@ -33,12 +38,15 @@
     "nodes": [
       "dist/nodes/Mattering/Mattering.node.js",
       "dist/nodes/Mattering/MatteringTrigger.node.js"
-    ]
+    ],
+    "strict": true
   },
   "devDependencies": {
+    "@n8n/node-cli": "^1.5.4",
+    "@types/node": "^22.0.0",
     "n8n-workflow": "3.5.2",
-    "typescript": "^5.6.0",
-    "@types/node": "^22.0.0"
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0"
   },
   "peerDependencies": {
     "n8n-workflow": "*"

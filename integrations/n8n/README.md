@@ -33,8 +33,24 @@ Deliveries carry no amounts, as they may pass through others' systems: for a dea
 
 ```bash
 npm install
+npm run lint
 npm test
 npm run build
 ```
+
+`npm run lint` is n8n's own lint (`n8n-node lint`, with n8n Cloud's rules); the tests are in [`../tests`](../tests).
+
+## Publishing
+
+n8n verifies only community nodes published from GitHub Actions with an npm provenance statement, so this package is published by the repository's [`publish.yml`](../../.github/workflows/publish.yml) workflow, never from a laptop. Set the version in `package.json`, merge, then push a tag that matches it:
+
+```bash
+git tag n8n-v0.1.0
+git push origin n8n-v0.1.0
+```
+
+The workflow checks the tag against the version, then lints, tests, builds and publishes. The first publish uses a granular npm token saved as the `NPM_TOKEN` secret; after it, add the workflow as the package's trusted publisher on npm (owner `Layer-Loop`, repository `mattering`, workflow `publish.yml`) and delete the secret.
+
+Once it is on npm, check it with `npx @n8n/scan-community-package n8n-nodes-mattering`, and submit it for verification in the [n8n Creator Portal](https://creators.n8n.io/nodes).
 
 MIT licensed.

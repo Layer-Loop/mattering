@@ -27,6 +27,19 @@ npm install
 npm test
 ```
 
-The tests run the app through Zapier's own runtime, against a stand-in for the Mattering API on your machine, and check it against Zapier's schema. To publish it, use the [Zapier Platform CLI](https://github.com/zapier/zapier-platform/tree/main/packages/cli) with your Zapier account: `zapier login`, `zapier register "Mattering"` once, then `zapier push`.
+The tests run the app through Zapier's own runtime, against a stand-in for the Mattering API on your machine, and check it against Zapier's schema.
+
+## Publishing
+
+With the [Zapier Platform CLI](https://docs.zapier.com/platform/reference/cli-docs) (`npm install -g zapier-platform-cli`; since version 19 the command is `zapier-platform`, not `zapier`) and a Zapier account:
+
+```bash
+zapier-platform login
+zapier-platform register "Mattering"
+zapier-platform validate
+zapier-platform push
+```
+
+`register` is once: it writes `.zapierapprc`, which links this folder to the app. `push` uploads the version in `package.json` as a private app. Invite testers with `zapier-platform users:add someone@example.com 0.1.0`. To make it public, open the app in Zapier's developer platform and choose **Publish**; Zapier reviews it against its [publishing requirements](https://docs.zapier.com/platform/publish/integration-publishing-requirements).
 
 MIT licensed.

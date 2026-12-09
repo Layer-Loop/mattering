@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { Mattering } from "../nodes/Mattering/Mattering.node";
-import { MatteringTrigger } from "../nodes/Mattering/MatteringTrigger.node";
+import { Mattering } from "../n8n/nodes/Mattering/Mattering.node";
+import { MatteringTrigger } from "../n8n/nodes/Mattering/MatteringTrigger.node";
 
 type Sent = { method: string; url: string; body?: any; qs?: any; headers?: any };
 
