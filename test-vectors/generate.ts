@@ -14,7 +14,7 @@
  * Fetches two real drand quicknet rounds from a public relay, so it needs
  * internet access.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "@noble/hashes/sha256";
@@ -62,6 +62,7 @@ import {
   type SealedAuctionPolicy,
   type NegotiationPolicy,
 } from "@mattering/core";
+import { acceptAgreement, agreementBody, agreementHash, negotiationAgreement, signAgreement } from "@mattering/core/agreement";
 import { fetchRelease } from "@mattering/core/drand-http";
 import { discloseStep, negotiationPolicyHash, prepareOffer, verifyNegotiationStep, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, fileKeyOf, generateRecipientKeys, prepareBidTo, sealTo } from "@mattering/core/recipients";
@@ -533,5 +534,29 @@ async function witnessWorld(name: string) {
     fileKeys,
     openings,
     expected: { ok: true, outcome: result.outcome, offers: result.offers.filter((o) => o.side).map((o) => ({ side: o.side, price: o.price ?? null, prices: o.prices ?? null, options: o.options ?? null, mandate: o.mandate, status: o.status })), checks: result.checks.map((c) => c.name) },
+  });
+}
+
+// --- the agreement record: of the recorded priced negotiation ------------------------------
+{
+  // Built from priced-negotiation.json as published, so the record can be checked at every level against that evidence.
+  const recorded = JSON.parse(readFileSync(join(here, "priced-negotiation.json"), "utf8")).vectors;
+  const issuerKeys = generateKeyPair(secret("agreement issuer"));
+  const body = await negotiationAgreement([recorded.evidence as StepInputs], recorded.termSheet, withFileKeys(recorded.fileKeys), testVerifier, {
+    sessionId: recorded.evidence.policy.negotiationId,
+    labels: { buyer: "Harrow Supplies", seller: "Bolt Fixings" },
+    authority: { buyer: "within", seller: "within" },
+    references: [{ by: "buyer", kind: "purchase-order", id: "PO-4471" }],
+    issuer: { key: issuerKeys.publicKey, name: "Mattering test vector issuer" },
+  });
+  const signed = signAgreement(body, issuerKeys);
+  const record = { ...signed, acceptances: [acceptAgreement(signed, "buyer", generateKeyPair(secret("priced buyer organisation"))), acceptAgreement(signed, "seller", generateKeyPair(secret("priced seller organisation")))] };
+  write("agreement.json", "An agreement record (protocol.md, section 12) of the negotiation in priced-negotiation.json, signed by a test issuer and accepted by both organisations. Ed25519 is deterministic, so the signatures are exact. The hash is SHA-256 over the label mattering/agreement/v1, a zero byte, and the canonical form of the record without signature and acceptances. Checked alone, it reaches level 1; with that file's evidence, level 2; with its file keys too, level 3. With the price changed, the issuer's signature fails.", {
+    source: "priced-negotiation.json",
+    issuerSecret: issuerKeys.secretKey,
+    record,
+    canonical: new TextDecoder().decode(canonicalBytes(agreementBody(record))),
+    expectedHash: agreementHash(record),
+    levels: { alone: 1, withEvidence: 2, withFileKeys: 3 },
   });
 }

@@ -23,7 +23,10 @@
  *   (rule `midpoint-per-option`), it seals a price for each choice, and each
  *   price is checked here against its limit for that choice;
  * - the result: `verify` works it out from the log's evidence with
- *   `@mattering/core` and says whether it matches what the server reported.
+ *   `@mattering/core` and says whether it matches what the server reported;
+ * - the agreement record: `verifyAgreement` checks the issuer's signature,
+ *   that the record describes the session in the evidence, and, with keys
+ *   that open the deciding round, that it gives the same price.
  *
  * Keys stay in this process. `secrets()` returns them for you to store, and
  * `resume` picks a session up again from them.
@@ -57,11 +60,12 @@ import {
 } from "@mattering/core";
 import { discloseStep, prepareOffer, verifyNegotiation, withFileKeys, type SealedPrices, type StepInputs } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo } from "@mattering/core/recipients";
+import { verifyAgreement, type AgreementRecord, type AgreementVerification } from "@mattering/core/agreement";
 
 export const DEFAULT_BASE_URL = "https://mattering.ai/api/v1";
 
 export { adjustedPrice, lowestAdjustedPrice };
-export type { AdjustedPrice, SealedPrices, TermChoices };
+export type { AdjustedPrice, AgreementRecord, AgreementVerification, SealedPrices, TermChoices };
 
 /** The choice each option term defaults to: the one the base price assumes. Empty if the sheet has no options. */
 export function defaultChoices(sheet: TermSheet): TermChoices {
@@ -91,6 +95,8 @@ export interface MatteringOptions {
   pollMs?: number;
   /** Attempts per request on a network failure, a 5xx or a 429, with the same Idempotency-Key. Default 4. */
   attempts?: number;
+  /** Agreement record issuer keys to trust, such as the one at mattering.ai/.well-known/mattering.json. `verifyAgreement` says whether a record's issuer is one of them. */
+  trustedIssuers?: string[];
 }
 
 /** A refusal from the API, with its code (`late`, `duplicate`, `beyond-mandate`, …). */
@@ -522,6 +528,37 @@ export class Mattering {
     return { ok: true, outcome, ...terms, ...(said ? { matchesReported: said.deal === outcome.deal && said.round === outcome.round && (said.price ?? null) === (outcome.price ?? null) } : {}) };
   }
 
+  /**
+   * Check an agreement record as far as what is given allows: the issuer's
+   * signature (level 1); with the session's evidence bundle, that it
+   * describes that session (level 2); with file keys, from the bundle or
+   * disclosed here with `identity`, that the deciding round gives the same
+   * agreement (level 3).
+   */
+  async verifyAgreement(record: unknown, bundle?: EvidenceBundle, identity?: string): Promise<AgreementVerification> {
+    const options = { verifier: this.verifier, ...(this.options.trustedIssuers ? { trustedIssuers: this.options.trustedIssuers } : {}) };
+    if (!bundle) return verifyAgreement(record, options);
+    let fileKeys = bundle.fileKeys;
+    if (!fileKeys && identity && bundle.rounds.length > 0) {
+      try {
+        fileKeys = bundle.mechanism === "sealed-bid-auction" ? await discloseBids(bundle.rounds[0] as AuctionInputs, identity, this.verifier) : await discloseStep(bundle.rounds.at(-1) as StepInputs, identity, this.verifier);
+      } catch {
+        fileKeys = undefined; // Malformed evidence: the checks themselves will say so.
+      }
+    }
+    return verifyAgreement(record, { ...options, evidence: { rounds: bundle.rounds, ...(fileKeys ? { fileKeys } : {}) } });
+  }
+
+  /** @internal An agreement record, or null if the session has none (no deal yet, or none at all). */
+  async agreementAt(get: () => Promise<AgreementRecord>): Promise<AgreementRecord | null> {
+    try {
+      return await get();
+    } catch (error) {
+      if (error instanceof MatteringApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
   /** @internal Wait until `done` gives a value, looking every `pollMs`. */
   async until<T>(look: () => Promise<T | undefined>, timeoutMs = 24 * 3600 * 1000): Promise<T> {
     const end = Date.now() + timeoutMs;
@@ -701,6 +738,18 @@ export class Participant {
     const [bundle, result] = await Promise.all([this.get("/evidence") as Promise<EvidenceBundle>, this.get("/result") as Promise<SessionResult>]);
     return this.mattering.verify(bundle, result.outcome, this.saved.identity);
   }
+
+  /** The session's signed agreement record, once it ended in a deal; null otherwise. */
+  agreement(): Promise<AgreementRecord | null> {
+    return this.mattering.agreementAt(() => this.get("/agreement") as Promise<AgreementRecord>);
+  }
+
+  /** Check the session's agreement record against its evidence, opened with this participant's keys: level 3 where they open the deciding round. */
+  async verifyAgreement(record?: AgreementRecord): Promise<AgreementVerification> {
+    const [found, bundle] = await Promise.all([record ? Promise.resolve(record) : this.agreement(), this.get("/evidence") as Promise<EvidenceBundle>]);
+    if (!found) throw new MatteringApiError("no-agreement", "this session has no agreement record", 404);
+    return this.mattering.verifyAgreement(found, bundle, this.saved.identity);
+  }
 }
 
 export class OrganiserSession {
@@ -763,5 +812,17 @@ export class OrganiserSession {
   async verify(): Promise<Verification> {
     const [bundle, result] = await Promise.all([this.evidence(), this.call<SessionResult>("GET", "/result")]);
     return this.mattering.verify(bundle, result.outcome, this.identity);
+  }
+
+  /** The session's signed agreement record, once it ended in a deal or with a winner; null otherwise. */
+  agreement(): Promise<AgreementRecord | null> {
+    return this.mattering.agreementAt(() => this.call<AgreementRecord>("GET", "/agreement"));
+  }
+
+  /** Check the session's agreement record against its evidence, with the organiser's key where it holds one. */
+  async verifyAgreement(record?: AgreementRecord): Promise<AgreementVerification> {
+    const [found, bundle] = await Promise.all([record ? Promise.resolve(record) : this.agreement(), this.evidence()]);
+    if (!found) throw new MatteringApiError("no-agreement", "this session has no agreement record", 404);
+    return this.mattering.verifyAgreement(found, bundle, this.identity);
   }
 }

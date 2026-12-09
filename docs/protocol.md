@@ -446,7 +446,47 @@ Judging is as in section 10, with the limit for the choice in question (section 
 
 What it adds to section 10: the other side cannot learn how the side's room varies with the term, and the organisation cannot later claim a different limit for any choice. What it does not add: anything beyond section 10. As there, an offer beyond the mandate is detected afterwards, given the opening, not prevented.
 
-## 11. Things this design does not do
+## 12. Agreement records
+
+An **agreement record** states what was agreed in a session that ended in a deal, or in an auction with a winner: the parties, the term sheet and the buyer's choices, the price and how it was reached, and when. Its issuer signs it; the parties' organisations may accept it. It never carries a limit, a mandate's opening, a sealed offer other than the deciding outcome, a losing bid, or a rule set's content. The reasons for each choice are in [agreement-record.md](agreement-record.md).
+
+```text
+{
+  format: "mattering.agreement/1",
+  session: { id, mechanism, rule, rounds: [policy hash, …], origin },
+  terms: { termSheet, sheet, choices? },
+  price: { unit, price, base?, sellerPrice?, basisPoints?, perUnit?, atFloor? },
+  parties: [ { role, label, signer?, mandate?, organisation?: { key, name, domain?, check?: { foundIn, at } }, authority? }, … ],
+  agreedAt: { round, beaconRound, time },
+  rules?: [ { by, hash }, … ],
+  references?: [ { by, kind, id }, … ],
+  supersedes?,
+  issuer: { key, name },
+  signature,
+  acceptances?: [ { role, organisation, signature }, … ]
+}
+```
+
+A record is read strictly: unknown or missing fields, and any of these, make it malformed:
+
+- `session.mechanism` is `negotiation` (rules as in section 9) or `sealed-bid-auction` (`highest-bid` or `lowest-bid`, one round); `session.rounds` holds 1 to 50 policy hashes, in order, and `agreedAt.round` is their count.
+- `terms.sheet` must hash to `terms.termSheet` (section 10.2). Under `midpoint-then-options` and `midpoint-per-option`, `terms.choices` must be a valid set of choices for the sheet, and `price` must carry `base`, `basisPoints`, `perUnit` and `atFloor` (and `sellerPrice` under `midpoint-per-option`), with `price` equal to the adjusted price of `base` for those choices (section 10.3). Under other rules, neither choices nor the breakdown appear.
+- `parties` is the buyer and the seller, or an auction's `organiser` and `winner`. Every party but the organiser has a `signer`, the agent key that signed its offers or bids. `mandate` is the hash of the party's public mandate, `H("mattering/mandate-hash/v1", canonical(mandate))`; `organisation` is the key, name and domain from that mandate, with `check` the issuer's domain check (section 10.1) if one passed; `authority` (`within`, `beyond` or `undisclosed`) appears only with a mandate.
+- `agreedAt.beaconRound` is the deciding round's release round, and `agreedAt.time` its scheduled time (section 4) in UTC, to the second.
+- `rules` holds at most one `{ by: "buyer" | "seller", hash }` per side, for negotiations only; `references` holds 1 to 10 of the parties' own references, `by` a party's role; `supersedes` is an earlier record's hash.
+- At most 64 KiB in canonical form.
+
+**Hash and signatures.** `agreementHash = H("mattering/agreement/v1", canonical(record without signature and acceptances))`. The issuer signs the same canonical form under the same label (section 2), with the key `issuer.key`. An acceptance is the organisation key's signature, under the label `mattering/agreement-acceptance/v1`, over `{ agreement: agreementHash, role, organisation }`, where `organisation` is that party's `organisation.key`; at most one per party. Acceptances are outside the hash, so adding one changes neither the hash nor the issuer's signature.
+
+**Checking.** A verifier reports the highest level every check reached:
+
+1. **Signed:** the record is well formed, the issuer's signature holds, and so does every acceptance. Whether the issuer is trusted is the reader's choice; a verifier given trusted issuer keys says whether this one is among them.
+2. **Consistent:** given the session's evidence, every round's policy hashes to `session.rounds` in order, the rounds chain (section 9), each policy names the record's session id, rule, origin, term sheet and unit, and each side's signer and mandate are the record's. The evidence of every round checks out as in section 6, without opening anything. For an auction, the winner's key submitted a bid on time. `agreedAt` is the last round's release.
+3. **Re-judged:** given the file keys of the deciding round, judging the session gives a deal (or a winner) in that round, at the record's price, with its choices and breakdown (or to the winner's key, at that amount).
+
+A record that does not reach level 2 is the issuer's statement, not proof. Level 3 needs file keys the record does not carry: they show each side's final offer, which the parties disclose only to whom they choose.
+
+## 13. Things this design does not do
 
 - Keep a version 1 envelope secret after its release round. A version 2 envelope stays secret after it only from those who are not its recipients, and only as long as they keep it so.
 - Prove a range, or anything else, about a sealed value before it opens.

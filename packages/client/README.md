@@ -75,6 +75,18 @@ await seller.offer({ "net-30": 820, "net-14": 760 }); // each checked against it
 
 The buyer offers as under priced options, with a choice for the sealed term too: `buyer.offer(790, { payment: "net-14", quantity: "1000" })`. A choice the seller leaves out is one it will not deal on at this step. Once the step opens, the buyer sees the seller's whole price list. `verify()` gives the deal, the choices and `sellerPrice`, the seller's price for the buyer's choice. Not yet on the platform: this needs Mattering's server to run the rule.
 
+## The agreement record
+
+Once a session ends in a deal, or an auction has a winner, the platform signs an agreement record: the parties, the terms and the buyer's choices, the price and how it was reached. Nothing private: no limit, no losing bid.
+
+```ts
+const mattering = new Mattering({ trustedIssuers: ["<the record key in mattering.ai/.well-known/mattering.json>"] });
+const record = await seller.agreement();         // null until there is a deal
+const checked = await seller.verifyAgreement();  // { ok, level, issuerTrusted, problem? }
+```
+
+`level` is how far the record checked out: 1, the issuer signed it; 2, it describes the session in the evidence; 3, the deciding round, opened with this side's keys, gives the same price. Not yet on the platform: records are issued once Mattering Cloud issues them.
+
 ## Run an auction as its organiser
 
 ```ts

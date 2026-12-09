@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Cosigner, NEGOTIATION_POLICY_FORMAT, closeTime, generateKeyPair, issueMandate, lowestAdjustedPrice, scheduleClock, termSheetHash, type NegotiationPolicy, type TermChoices, type TermSheet } from "@mattering/core";
-import { discloseStep, negotiationPolicyHash, type StepInputs } from "@mattering/core/negotiation";
+import { negotiationAgreement, signAgreement, type AgreementRecord } from "@mattering/core/agreement";
+import { asParty, discloseStep, negotiationPolicyHash, type StepInputs } from "@mattering/core/negotiation";
 import { generateRecipientKeys } from "@mattering/core/recipients";
 import { TestBeacon, TestClock } from "@mattering/core/testing";
 import { WitnessService, memoryStore } from "@mattering/witness";
@@ -39,7 +40,7 @@ const SESSION = "ses_0123456789abcdef01234567";
 const INVITATION = "inv_0123456789abcdef01234567_0123456789abcdef0123456789abcdef";
 
 /** A negotiation session behind a stand-in API, with both sides' secrets as a client would have kept them on joining. */
-async function world(options: { rule?: NegotiationPolicy["rule"]; shownSheet?: TermSheet } = {}) {
+async function world(options: { rule?: NegotiationPolicy["rule"]; shownSheet?: TermSheet; trustedIssuers?: string[] } = {}) {
   const beacon = new TestBeacon();
   const clock = new TestClock(beacon, 10);
   const cosigner = new Cosigner({ name: "cosigner.example", logs: [], clock: scheduleClock(clock.source()) });
@@ -92,6 +93,7 @@ async function world(options: { rule?: NegotiationPolicy["rule"]; shownSheet?: T
   await service.registerPolicy(policy);
   const sent: Record<string, unknown>[] = [];
   let evidence: StepInputs | undefined;
+  const issued: { record?: AgreementRecord } = {};
   const view = () => ({ id: SESSION, environment: "test", mechanism: "negotiation", phase: "open", sealing: "client", confidentiality: "parties", trust: "test", terms: { item: SHEET.title, unit: "GBP pence", sheet: options.shownSheet ?? sheet, sheetHash: termSheetHash(sheet) } });
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   const api: typeof fetch = async (input, init) => {
@@ -105,10 +107,18 @@ async function world(options: { rule?: NegotiationPolicy["rule"]; shownSheet?: T
       return json({ accepted: true });
     }
     if (path === `/sessions/${SESSION}/evidence`) return json({ format: "mattering.evidence/1", sessionId: SESSION, mechanism: "negotiation", rounds: [evidence], termSheet: sheet, fileKeys: await discloseStep(evidence!, buyer.box.identity, { acceptedBeacons: [beacon.info] }) });
+    if (path === `/sessions/${SESSION}/agreement` && issued.record) return json(issued.record);
     if (path === `/sessions/${SESSION}/result`) return json({ id: SESSION, phase: "finished", outcome: { deal: true, price: 775, round: 1 }, receipt: null });
     return new Response(JSON.stringify({ error: { code: "not-found", message: path } }), { status: 404 });
   };
-  const mattering = new Mattering({ baseUrl: "https://api.example/api/v1", fetch: api, acceptedBeacons: [beacon.info], attempts: 1 });
+  const mattering = new Mattering({ baseUrl: "https://api.example/api/v1", fetch: api, acceptedBeacons: [beacon.info], attempts: 1, ...(options.trustedIssuers ? { trustedIssuers: options.trustedIssuers } : {}) });
+  /** What the platform does on finishing: judge the session and sign its agreement record. */
+  const issue = async (issuer: ReturnType<typeof generateKeyPair>, edit: (r: AgreementRecord) => AgreementRecord = (r) => r) => {
+    const body = await negotiationAgreement([evidence!], sheet, asParty(buyer.box.identity), { acceptedBeacons: [beacon.info] }, { sessionId: SESSION, labels: { buyer: "Harrow Supplies", seller: "Bolt Fixings" }, issuer: { key: issuer.publicKey, name: "Mattering Cloud (test)" } });
+    const { signature: _s, ...plain } = edit({ ...body, signature: "" });
+    issued.record = signAgreement(plain, issuer);
+    return issued.record;
+  };
   const release = async () => {
     clock.advanceTo(policy.closeRound);
     await service.tick();
@@ -116,7 +126,7 @@ async function world(options: { rule?: NegotiationPolicy["rule"]; shownSheet?: T
     await service.tick();
     evidence = (await service.evidence(negotiationPolicyHash(policy))) as unknown as StepInputs;
   };
-  return { mattering, buyer: mattering.resume(buyer.secrets), seller: mattering.resume(seller.secrets), sent, release };
+  return { mattering, buyer: mattering.resume(buyer.secrets), seller: mattering.resume(seller.secrets), sent, release, issue };
 }
 
 test("client: a sheet's defaults and price table, cheapest first", () => {
@@ -167,4 +177,31 @@ test("client: offers carry the buyer's choices, limits apply to the adjusted pri
 test("client: choices under a rule without options are refused", async () => {
   const { buyer } = await world({ rule: "midpoint-if-crossed" });
   await assert.rejects(buyer.offer(790, EARLY_VOLUME), (e: unknown) => e instanceof MatteringApiError && /takes no options/.test(e.message));
+});
+
+test("client: a deal's agreement record is fetched and checked against the evidence", async () => {
+  const issuer = generateKeyPair();
+  const { buyer, seller, release, issue } = await world({ trustedIssuers: [issuer.publicKey] });
+  assert.equal(await buyer.agreement(), null, "no record before the deal");
+  await buyer.offer(830, EARLY_VOLUME);
+  await seller.offer(820);
+  await release();
+  const record = await issue(issuer);
+  assert.deepEqual(await seller.agreement(), record);
+  assert.deepEqual(record.price, { unit: "GBP pence", price: 775, base: 825, basisPoints: -600, perUnit: 0, atFloor: false });
+
+  const checked = await seller.verifyAgreement();
+  assert.equal(checked.ok, true, checked.problem);
+  assert.equal(checked.level, 3);
+  assert.equal(checked.issuerTrusted, true);
+
+  // A record signed by the right issuer but at another price fails at level 3.
+  await issue(issuer, (r) => ({ ...r, terms: { ...r.terms, choices: { payment: "net-30", delivery: "standard", quantity: "1000" } }, price: { ...r.price, price: 792, basisPoints: -400 } }));
+  const caught = await buyer.verifyAgreement();
+  assert.equal(caught.ok, false);
+  assert.equal(caught.level, 2);
+  // An issuer this client does not trust: signed and consistent, but said so.
+  await issue(generateKeyPair());
+  const stranger = await buyer.verifyAgreement();
+  assert.equal(stranger.issuerTrusted, false);
 });

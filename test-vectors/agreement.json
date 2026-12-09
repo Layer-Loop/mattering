@@ -1,0 +1,179 @@
+{
+  "description": "An agreement record (protocol.md, section 12) of the negotiation in priced-negotiation.json, signed by a test issuer and accepted by both organisations. Ed25519 is deterministic, so the signatures are exact. The hash is SHA-256 over the label mattering/agreement/v1, a zero byte, and the canonical form of the record without signature and acceptances. Checked alone, it reaches level 1; with that file's evidence, level 2; with its file keys too, level 3. With the price changed, the issuer's signature fails.",
+  "vectors": {
+    "source": "priced-negotiation.json",
+    "issuerSecret": "474116fe67a4d6a52fedebd05880dfd9bac4a5d83f27d9fed7789ebb37799816",
+    "record": {
+      "format": "mattering.agreement/1",
+      "session": {
+        "id": "test-vector-B-112-repeat",
+        "mechanism": "negotiation",
+        "rule": "midpoint-then-options",
+        "rounds": [
+          "7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e"
+        ],
+        "origin": "priced-negotiation.example/log"
+      },
+      "terms": {
+        "termSheet": "1e147f251188771293d9d4795cf65a044404804f61b15830d1da637c52da0025",
+        "sheet": {
+          "format": "mattering.term-sheet/2",
+          "title": "Steel bracket B-112, repeat order",
+          "product": {
+            "name": "Steel bracket B-112",
+            "identifier": "SKU 88-112-G"
+          },
+          "priceCovers": "Price per unit, VAT excluded.",
+          "options": [
+            {
+              "term": "payment",
+              "default": "net-30",
+              "choices": [
+                {
+                  "id": "net-30",
+                  "value": {
+                    "netDays": 30
+                  }
+                },
+                {
+                  "id": "net-7",
+                  "value": {
+                    "netDays": 7
+                  },
+                  "adjust": {
+                    "basisPoints": -200
+                  }
+                },
+                {
+                  "id": "on-order",
+                  "value": {
+                    "netDays": 0
+                  },
+                  "adjust": {
+                    "basisPoints": -300
+                  }
+                }
+              ]
+            },
+            {
+              "term": "delivery",
+              "default": "standard",
+              "choices": [
+                {
+                  "id": "standard",
+                  "value": {
+                    "withinDays": 14
+                  }
+                },
+                {
+                  "id": "express",
+                  "value": {
+                    "withinDays": 5
+                  },
+                  "adjust": {
+                    "perUnit": 25
+                  }
+                }
+              ]
+            },
+            {
+              "term": "quantity",
+              "default": "500",
+              "choices": [
+                {
+                  "id": "500",
+                  "value": {
+                    "units": 500
+                  }
+                },
+                {
+                  "id": "1000",
+                  "value": {
+                    "units": 1000
+                  },
+                  "adjust": {
+                    "basisPoints": -400
+                  }
+                }
+              ]
+            }
+          ],
+          "adjustedPriceAtLeast": 760
+        },
+        "choices": {
+          "delivery": "standard",
+          "payment": "net-7",
+          "quantity": "1000"
+        }
+      },
+      "price": {
+        "unit": "GBP pence",
+        "price": 775,
+        "base": 825,
+        "basisPoints": -600,
+        "perUnit": 0,
+        "atFloor": false
+      },
+      "parties": [
+        {
+          "role": "buyer",
+          "label": "Harrow Supplies",
+          "signer": "04e7777929834b9ca0acfb034d5d77d6393cc0da2ec2bfb6e1396dc0e551d9e5",
+          "mandate": "6c1c0c805eb22a59019a9cc71734e9fb310a04a9747da8405dd227f2f2dc878a",
+          "organisation": {
+            "key": "2bc7fb1fd8cde497d550b30e3b31f01eaa2722ef91d73f6e16a2da940a8a4d57",
+            "name": "Harrow Supplies"
+          },
+          "authority": "within"
+        },
+        {
+          "role": "seller",
+          "label": "Bolt Fixings",
+          "signer": "6c70d4b685a800390a45d6e77a40edb9db86276e69295b5cd903375e8fbd04b1",
+          "mandate": "49278fbfb40ea357ad21b9b58c97076d993aa0c505dd06e5da2c6ad7f7e947df",
+          "organisation": {
+            "key": "a43bf2adaefda9a7a278019a7de841909a20d78d46f9f76cb94902ed9cef18bf",
+            "name": "Bolt Fixings"
+          },
+          "authority": "within"
+        }
+      ],
+      "agreedAt": {
+        "round": 1,
+        "beaconRound": 110,
+        "time": "1970-01-01T00:01:50Z"
+      },
+      "references": [
+        {
+          "by": "buyer",
+          "kind": "purchase-order",
+          "id": "PO-4471"
+        }
+      ],
+      "issuer": {
+        "key": "f26e07d0d1458e3387dce468612fca013bae98912cd9aed7cb15123926370f42",
+        "name": "Mattering test vector issuer"
+      },
+      "signature": "fa67977f29b03b3f4b2632a99585722775f4ea9ced69a9006a646e0caaee49549aa7b82b8ffa8fd2fc9f3a514b32227aa2f781508ef348b7eb8d8b9d16db700e",
+      "acceptances": [
+        {
+          "role": "buyer",
+          "organisation": "2bc7fb1fd8cde497d550b30e3b31f01eaa2722ef91d73f6e16a2da940a8a4d57",
+          "signature": "5dc41c9a060f1d7ca18c534800186ab4fd327f46b6fba454e01f75c8a088480cd55a64132cb3dc5dfd5c6e2e60c18ce6eaa34d5344f9acbafda9a080b903af0d"
+        },
+        {
+          "role": "seller",
+          "organisation": "a43bf2adaefda9a7a278019a7de841909a20d78d46f9f76cb94902ed9cef18bf",
+          "signature": "3a54bfe5133ca83f36930be64b54d93e0db91582c9362652a7a786efea5799022d8d1a3cfc8c2ab3cc63ac074524714ae3927156ab91533c131463435526910c"
+        }
+      ]
+    },
+    "canonical": "{\"agreedAt\":{\"beaconRound\":110,\"round\":1,\"time\":\"1970-01-01T00:01:50Z\"},\"format\":\"mattering.agreement/1\",\"issuer\":{\"key\":\"f26e07d0d1458e3387dce468612fca013bae98912cd9aed7cb15123926370f42\",\"name\":\"Mattering test vector issuer\"},\"parties\":[{\"authority\":\"within\",\"label\":\"Harrow Supplies\",\"mandate\":\"6c1c0c805eb22a59019a9cc71734e9fb310a04a9747da8405dd227f2f2dc878a\",\"organisation\":{\"key\":\"2bc7fb1fd8cde497d550b30e3b31f01eaa2722ef91d73f6e16a2da940a8a4d57\",\"name\":\"Harrow Supplies\"},\"role\":\"buyer\",\"signer\":\"04e7777929834b9ca0acfb034d5d77d6393cc0da2ec2bfb6e1396dc0e551d9e5\"},{\"authority\":\"within\",\"label\":\"Bolt Fixings\",\"mandate\":\"49278fbfb40ea357ad21b9b58c97076d993aa0c505dd06e5da2c6ad7f7e947df\",\"organisation\":{\"key\":\"a43bf2adaefda9a7a278019a7de841909a20d78d46f9f76cb94902ed9cef18bf\",\"name\":\"Bolt Fixings\"},\"role\":\"seller\",\"signer\":\"6c70d4b685a800390a45d6e77a40edb9db86276e69295b5cd903375e8fbd04b1\"}],\"price\":{\"atFloor\":false,\"base\":825,\"basisPoints\":-600,\"perUnit\":0,\"price\":775,\"unit\":\"GBP pence\"},\"references\":[{\"by\":\"buyer\",\"id\":\"PO-4471\",\"kind\":\"purchase-order\"}],\"session\":{\"id\":\"test-vector-B-112-repeat\",\"mechanism\":\"negotiation\",\"origin\":\"priced-negotiation.example/log\",\"rounds\":[\"7906cdd17fe5f8b32910de7ae0b349f869aa3887ce306488653fb8e58bfc159e\"],\"rule\":\"midpoint-then-options\"},\"terms\":{\"choices\":{\"delivery\":\"standard\",\"payment\":\"net-7\",\"quantity\":\"1000\"},\"sheet\":{\"adjustedPriceAtLeast\":760,\"format\":\"mattering.term-sheet/2\",\"options\":[{\"choices\":[{\"id\":\"net-30\",\"value\":{\"netDays\":30}},{\"adjust\":{\"basisPoints\":-200},\"id\":\"net-7\",\"value\":{\"netDays\":7}},{\"adjust\":{\"basisPoints\":-300},\"id\":\"on-order\",\"value\":{\"netDays\":0}}],\"default\":\"net-30\",\"term\":\"payment\"},{\"choices\":[{\"id\":\"standard\",\"value\":{\"withinDays\":14}},{\"adjust\":{\"perUnit\":25},\"id\":\"express\",\"value\":{\"withinDays\":5}}],\"default\":\"standard\",\"term\":\"delivery\"},{\"choices\":[{\"id\":\"500\",\"value\":{\"units\":500}},{\"adjust\":{\"basisPoints\":-400},\"id\":\"1000\",\"value\":{\"units\":1000}}],\"default\":\"500\",\"term\":\"quantity\"}],\"priceCovers\":\"Price per unit, VAT excluded.\",\"product\":{\"identifier\":\"SKU 88-112-G\",\"name\":\"Steel bracket B-112\"},\"title\":\"Steel bracket B-112, repeat order\"},\"termSheet\":\"1e147f251188771293d9d4795cf65a044404804f61b15830d1da637c52da0025\"}}",
+    "expectedHash": "32d7040307a240f727ed3e0f809c6d6990b4e91ad301b1768f947ebc98c5baf8",
+    "levels": {
+      "alone": 1,
+      "withEvidence": 2,
+      "withFileKeys": 3
+    }
+  }
+}
