@@ -6,8 +6,9 @@
 const crypto = require('crypto');
 
 const DEFAULT_BASE = 'https://mattering.ai/api/v1';
-const base = (bundle) => String((bundle.authData && bundle.authData.baseUrl) || DEFAULT_BASE).replace(/\/+$/, '');
-const url = (bundle, path) => `${base(bundle)}${path}`;
+/** Mattering's API; a test environment is set for the app version with `zapier-platform env:set <version> MATTERING_API_BASE=…`, never by the people connecting. */
+const base = () => String(process.env.MATTERING_API_BASE || DEFAULT_BASE).replace(/\/+$/, '');
+const url = (bundle, path) => `${base()}${path}`;
 
 /** Every request carries the key. */
 const addKey = (request, z, bundle) => {

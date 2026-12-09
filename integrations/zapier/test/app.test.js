@@ -23,6 +23,8 @@ const ROUTES = {
   'GET /sessions/ses_0123456789abcdef01234567/result': { phase: 'finished', outcome: { kind: 'negotiation', deal: true, round: 2, price: 940, options: { delivery: 'express' } } },
   'POST /webhooks': { id: 'whk_0123456789abcdef', secret: 'whsec_s', url: 'https://hooks.zapier.com/1', events: ['session.finished'] },
   'DELETE /webhooks/whk_0123456789abcdef': {},
+  'GET /sessions': { sessions: [{ id: 'ses_0123456789abcdef01234567', mechanism: 'negotiation', createdAt: '2027-01-14T09:30:00.000Z' }] },
+  'GET /approvals': { approvals: [{ id: 'apr_0123456789abcdef0123', status: 'pending', sessionId: 'ses_0123456789abcdef01234567', product: { identifier: 'LDS-BRS', name: 'Pallets, Leeds to Bristol', version: 3 }, createdAt: '2027-01-14T09:31:00.000Z' }] },
 };
 let server;
 let base;
@@ -44,10 +46,15 @@ before(async () => {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/api/v1`;
+  // As `zapier-platform env:set` would set it for a test environment.
+  process.env.MATTERING_API_BASE = base;
 });
-after(() => server.close());
+after(() => {
+  delete process.env.MATTERING_API_BASE;
+  server.close();
+});
 
-const auth = () => ({ apiKey: KEY, baseUrl: base });
+const auth = () => ({ apiKey: KEY });
 
 test('zapier: the app passes Zapier\'s schema', () => {
   // As `zapier validate` checks it: compiled, functions replaced by references.
@@ -57,7 +64,7 @@ test('zapier: the app passes Zapier\'s schema', () => {
 test('zapier: the key is checked, sent on each request, and a refusal is in Mattering\'s words', async () => {
   await appTester(App.authentication.test, { authData: auth() });
   assert.equal(seen.at(-1).headers.authorization, `Bearer ${KEY}`);
-  await assert.rejects(appTester(App.authentication.test, { authData: { apiKey: 'mk_test_wrong', baseUrl: base } }), /The API key was refused: no such API key/);
+  await assert.rejects(appTester(App.authentication.test, { authData: { apiKey: 'mk_test_wrong' } }), /The API key was refused: no such API key/);
   await assert.rejects(appTester(App.creates.start_negotiation.operation.inputFields[1], { authData: auth(), inputData: { product: 'NOPE' } }), /no product NOPE/);
 });
 
@@ -66,12 +73,24 @@ test('zapier: start a negotiation from a product: its own fields are asked for, 
   assert.deepEqual(fields.map((f) => [f.key, f.type]), [['field__pallets', 'integer'], ['field__collectionDate', 'datetime'], ['field__reference', 'string']]);
   const created = await appTester(App.creates.start_negotiation.operation.perform, {
     authData: auth(),
-    inputData: { product: 'LDS-BRS', field__pallets: 12, field__collectionDate: '2027-01-14T00:00:00+00:00', field__reference: 'PO-5521', buyer_label: 'Harrow Supplies', seller_label: 'Northern Haulage', rounds: '2', idempotency_key: 'order-5521' },
+    inputData: { product: 'LDS-BRS', field__pallets: '12', field__collectionDate: '2027-01-14T00:00:00+00:00', field__reference: 'PO-5521', buyer_label: 'Harrow Supplies', seller_label: 'Northern Haulage', rounds: '2', idempotency_key: 'order-5521' },
   });
   assert.deepEqual([created.buyerInvitation, created.sellerInvitation], ['inv_b', 'inv_s']);
   const sent = seen.at(-1);
   assert.equal(sent.headers['idempotency-key'], 'order-5521');
   assert.deepEqual(sent.body, { mechanism: 'negotiation', sealing: 'server', product: 'LDS-BRS', fields: { pallets: 12, collectionDate: '2027-01-14', reference: 'PO-5521' }, terms: { rounds: 2 }, timing: { biddingSeconds: 300 }, invitations: [{ role: 'buyer', label: 'Harrow Supplies' }, { role: 'seller', label: 'Northern Haulage' }] });
+  // Inputs arrive as the Zap gives them: a number field that isn't a whole number is refused before anything is sent.
+  await assert.rejects(appTester(App.creates.start_negotiation.operation.perform, { authData: auth(), inputData: { product: 'LDS-BRS', field__pallets: 'twelve', buyer_label: 'A', seller_label: 'B' } }), /pallets: want a whole number/);
+  assert.equal(App.authentication.connectionLabel({}, { authData: auth() }), 'API key …ABCD');
+});
+
+test('zapier: the Negotiation ID and Approval ID dropdowns list the company\'s own', async () => {
+  const listedSessions = await appTester(App.triggers.session.operation.perform, { authData: auth() });
+  assert.deepEqual(listedSessions.map((s) => [s.id, s.name]), [['ses_0123456789abcdef01234567', 'negotiation, 2027-01-14 09:30 (ses_0123456789abcdef01234567)']]);
+  const listedApprovals = await appTester(App.triggers.approval.operation.perform, { authData: auth() });
+  assert.deepEqual(listedApprovals.map((a) => [a.id, a.name]), [['apr_0123456789abcdef0123', 'pending, Pallets, Leeds to Bristol (apr_0123456789abcdef0123)']]);
+  assert.equal(App.searches.find_result.operation.inputFields[0].dynamic, 'session.id.name');
+  assert.equal(App.searches.find_approval.operation.inputFields[0].dynamic, 'approval.id.name');
 });
 
 const sign = (secret, body, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
