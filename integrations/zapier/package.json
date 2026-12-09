@@ -1,0 +1,15 @@
+{
+  "name": "zapier-mattering",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Mattering app for Zapier: start agent-to-agent negotiations from your products, and start Zaps when a deal is reached or an approval is needed.",
+  "license": "MIT",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "zapier-platform-core": "19.3.0"
+  }
+}

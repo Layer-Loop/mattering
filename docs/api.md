@@ -122,7 +122,13 @@ curl -s https://mattering.ai/api/v1/webhooks -H "authorization: Bearer $MATTERIN
 
 The reply's `secret` is shown once. Each delivery is a POST of one event, with `Mattering-Signature: t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<body>` under the secret; `verifyDelivery` in `@mattering/platform/hosted` checks it. A failed delivery is retried with backoff, up to eight times, in order.
 
-Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`.
+Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`; and the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`.
+
+`session.finished` says whether there was a deal (`data.deal`, with the round, or the auction's winner), so a workflow can branch on the event alone. No delivery carries an amount, a limit or a term sheet, as deliveries may pass through others' systems: read them with the key (`GET /sessions/{id}/result`, `GET /approvals/{id}`).
+
+## From Zapier and n8n
+
+[`integrations/n8n`](../integrations/n8n) (the community node `n8n-nodes-mattering`) and [`integrations/zapier`](../integrations/zapier) make Mattering one step in a workflow, with a company API key: start a negotiation from a product, with its fields; read a negotiation's result; and start a workflow when a deal is reached, there is no deal, or an approval is requested or decided. They subscribe webhooks as above and check each delivery's signature. The negotiating stays with the agents, and approving with people in the console.
 
 ## Your records
 

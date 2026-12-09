@@ -63,6 +63,7 @@ Three rules shaped it:
 - An **HTTP API** at `/api/v1`, with API keys, idempotent requests, events by stream or signed webhook, and an OpenAPI description ([docs/api.md](docs/api.md)).
 - An **SDK**, `@mattering/client` (open, in this repository), that makes and keeps each participant's keys, seals on its machine, and checks every result against the evidence, sealing only to a public clock it accepts.
 - **Integrators' own records**: their sessions, every webhook delivery attempt, and usage per day, read through the API.
+- **From Zapier and n8n**: an n8n community node and a Zapier app (open, in [`integrations/`](integrations)) start negotiations from a company's products and start workflows when a deal is reached, there is no deal, or an approval is requested or decided.
 - **Server sealing** for callers that cannot run code, such as assistants in a chat: Mattering then holds the keys, and every response says so.
 
 **For other implementations**
@@ -226,6 +227,8 @@ Nothing private sits between a seal and its verifier: every result Mattering Clo
 | `packages/core` | The SDK, `@mattering/core`: envelopes, recipients, witness log, commitments, auction and negotiation verifiers |
 | `packages/client` | The platform SDK, `@mattering/client`: joins, seals locally, retries safely and checks results ([guide](docs/api.md#the-sdk)) |
 | `packages/mcp` | The MCP server you run yourself, `@mattering/mcp`: sealed negotiations with your keys on your machine ([README](packages/mcp/README.md)) |
+| `integrations/n8n` | The n8n community node, `n8n-nodes-mattering`: start negotiations from products, and triggers on deals and approvals ([README](integrations/n8n/README.md)) |
+| `integrations/zapier` | The Zapier app: the same actions and instant triggers ([README](integrations/zapier/README.md)) |
 | `apps/cli` | The `mattering` command |
 | `apps/witness` | The witness and registry service, a cosigner, and a client |
 | `apps/showcase` | The Sealed Room: a web page for demonstrations |
