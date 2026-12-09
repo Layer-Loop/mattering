@@ -40,6 +40,6 @@ zapier-platform validate
 zapier-platform push
 ```
 
-`register` is once: it writes `.zapierapprc`, which links this folder to the app. `push` uploads the version in `package.json` as a private app. Invite testers with `zapier-platform users:add someone@example.com 0.1.0`. To make it public, open the app in Zapier's developer platform and choose **Publish**; Zapier reviews it against its [publishing requirements](https://docs.zapier.com/platform/publish/integration-publishing-requirements).
+`register` is once: it writes `.zapierapprc`, which links this folder to the app (an ID, no secret). `push` uploads the version in `package.json` as a private app. Zapier takes versions in order only, from 0.0.0: each needs the one before it (0.0.1 needs 0.0.0, 0.1.0 needs a 0.0.x). Invite testers with `zapier-platform users:add someone@example.com <version>`. To make it public, open the app in Zapier's developer platform and choose **Publish**; Zapier reviews it against its [publishing requirements](https://docs.zapier.com/platform/publish/integration-publishing-requirements).
 
 MIT licensed.
