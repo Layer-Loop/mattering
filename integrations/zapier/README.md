@@ -6,13 +6,13 @@
 
 - **Triggers (instant):** Deal Reached, with its price and the options chosen; No Deal, including cancelled and expired negotiations; Approval Requested; Approval Decided.
 - **Action:** Start Negotiation From Product. Choose a product, and Zapier asks for that product's own fields.
-- **Searches:** Find Negotiation Result; Find Approval.
+- **Searches:** Find Negotiation Result; Find Approval. Map the ID from an earlier step, or choose a recent one from the list.
 
 The negotiating is done by the agents, and approving is done by people in the Mattering console. A Zap starts negotiations and acts on what they decide.
 
 ## Connecting
 
-Use a company API key from the Mattering console (**API keys**). Leave the base URL as it is unless you use a test environment.
+Use a company API key from the Mattering console (**API keys**). The connection shows the key's last four characters, so you can tell connections apart. The app calls `https://mattering.ai/api/v1`; to point a version at a test environment instead, its developer sets `zapier-platform env:set <version> MATTERING_API_BASE=<url>`.
 
 ## How the triggers work
 

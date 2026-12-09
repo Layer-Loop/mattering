@@ -86,4 +86,26 @@ const products = {
   },
 };
 
-module.exports = { TRIGGERS, hookTrigger, products };
+/** The company's recent negotiations, for the Negotiation ID dropdown. Hidden. */
+const sessions = {
+  key: 'session',
+  noun: 'Negotiation',
+  display: { label: 'New Negotiation', description: 'Lists recent negotiations, for choosing one.', hidden: true },
+  operation: {
+    perform: async (z, bundle) => ((await call(z, bundle, 'GET', '/sessions', { params: { limit: 50 } })).sessions || []).map((s) => ({ id: s.id, name: `${s.mechanism || 'session'}, ${String(s.createdAt || '').slice(0, 16).replace('T', ' ')} (${s.id})`, mechanism: s.mechanism, createdAt: s.createdAt })),
+    sample: { id: 'ses_0123456789abcdef01234567', name: 'negotiation, 2027-01-14 09:30 (ses_0123456789abcdef01234567)', mechanism: 'negotiation', createdAt: '2027-01-14T09:30:00Z' },
+  },
+};
+
+/** The company's approvals, for the Approval ID dropdown. Hidden. */
+const approvals = {
+  key: 'approval',
+  noun: 'Approval',
+  display: { label: 'New Approval', description: 'Lists approvals, for choosing one.', hidden: true },
+  operation: {
+    perform: async (z, bundle) => ((await call(z, bundle, 'GET', '/approvals')).approvals || []).map((a) => ({ id: a.id, name: `${a.status}${a.product && a.product.name ? `, ${a.product.name}` : ''} (${a.id})`, status: a.status, sessionId: a.sessionId, createdAt: a.createdAt })),
+    sample: { id: 'apr_0123456789abcdef0123', name: 'pending, Pallets, Leeds to Bristol (apr_0123456789abcdef0123)', status: 'pending', sessionId: 'ses_0123456789abcdef01234567', createdAt: '2027-01-14T09:30:00Z' },
+  },
+};
+
+module.exports = { TRIGGERS, hookTrigger, products, sessions, approvals };

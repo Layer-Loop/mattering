@@ -20,12 +20,24 @@ async function productFields(z, bundle) {
   }));
 }
 
-/** The fields' values from the inputs: dates as YYYY-MM-DD. */
-function fieldValues(inputData) {
+/** A whole number from an input, which may arrive as text. */
+function whole(v, label) {
+  const n = typeof v === 'number' ? v : Number(String(v).trim());
+  if (!Number.isInteger(n)) throw new Error(`${label}: want a whole number, got "${v}"`);
+  return n;
+}
+
+/** The fields' values from the inputs, typed as the product says: numbers as numbers, dates as YYYY-MM-DD. */
+function fieldValues(inputData, productFieldList = []) {
+  const types = Object.fromEntries(productFieldList.map((f) => [f.name, f.type]));
   const fields = {};
   for (const [k, v] of Object.entries(inputData)) {
-    if (!k.startsWith(FIELD_PREFIX) || v === undefined || v === '') continue;
-    fields[k.slice(FIELD_PREFIX.length)] = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? v.slice(0, 10) : v;
+    if (!k.startsWith(FIELD_PREFIX) || v === undefined || v === null || v === '') continue;
+    const name = k.slice(FIELD_PREFIX.length);
+    const type = types[name];
+    if (type === 'number' || type === 'money') fields[name] = whole(v, name);
+    else if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) fields[name] = v.slice(0, 10);
+    else fields[name] = v;
   }
   return fields;
 }
@@ -46,14 +58,16 @@ const startNegotiation = {
     ],
     perform: async (z, bundle) => {
       const d = bundle.inputData;
-      const fields = fieldValues(d);
+      const hasFields = Object.keys(d).some((k) => k.startsWith(FIELD_PREFIX));
+      const product = hasFields ? await call(z, bundle, 'GET', `/products/${encodeURIComponent(d.product)}`) : {};
+      const fields = fieldValues(d, product.fields);
       const body = {
         mechanism: 'negotiation',
         sealing: 'server',
         product: d.product,
         ...(Object.keys(fields).length ? { fields } : {}),
-        terms: { rounds: Number(d.rounds || 3) },
-        timing: { biddingSeconds: Number(d.seconds_per_round || 300) },
+        terms: { rounds: d.rounds === undefined || d.rounds === '' ? 3 : whole(d.rounds, 'Rounds') },
+        timing: { biddingSeconds: d.seconds_per_round === undefined || d.seconds_per_round === '' ? 300 : whole(d.seconds_per_round, 'Seconds per Round') },
         invitations: [{ role: 'buyer', label: d.buyer_label }, { role: 'seller', label: d.seller_label }],
       };
       const created = await call(z, bundle, 'POST', '/sessions', { body, ...(d.idempotency_key ? { headers: { 'Idempotency-Key': String(d.idempotency_key) } } : {}) });
@@ -70,7 +84,7 @@ const findResult = {
   noun: 'Result',
   display: { label: 'Find Negotiation Result', description: 'Finds whether a negotiation ended in a deal, at what price and on which options.' },
   operation: {
-    inputFields: [{ key: 'session_id', label: 'Negotiation ID', required: true, helpText: 'ses_…' }],
+    inputFields: [{ key: 'session_id', label: 'Negotiation ID', required: true, dynamic: 'session.id.name', helpText: 'Usually mapped from an earlier step, such as Start Negotiation; or choose a recent one.' }],
     perform: async (z, bundle) => [{ id: bundle.inputData.session_id, ...(await call(z, bundle, 'GET', `/sessions/${encodeURIComponent(bundle.inputData.session_id)}/result`)) }],
     sample: { id: 'ses_0123456789abcdef01234567', phase: 'finished', outcome: { kind: 'negotiation', deal: true, round: 2, price: 940 } },
   },
@@ -81,7 +95,7 @@ const findApproval = {
   noun: 'Approval',
   display: { label: 'Find Approval', description: 'Finds an approval, with its limits and the term sheet. People approve in the Mattering console.' },
   operation: {
-    inputFields: [{ key: 'approval_id', label: 'Approval ID', required: true, helpText: 'apr_…' }],
+    inputFields: [{ key: 'approval_id', label: 'Approval ID', required: true, dynamic: 'approval.id.name', helpText: 'Usually mapped from an approval trigger; or choose one.' }],
     perform: async (z, bundle) => [await call(z, bundle, 'GET', `/approvals/${encodeURIComponent(bundle.inputData.approval_id)}`)],
     sample: { id: 'apr_0123456789abcdef0123', status: 'pending', needed: 1, side: 'seller', unit: 'GBP', limit: 780 },
   },
