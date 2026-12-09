@@ -4,7 +4,8 @@ The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, r
 
 ## Unreleased: n8n node and Zapier app, December 2026
 
-- **`n8n-nodes-mattering` 0.1.0** ([`integrations/n8n`](integrations/n8n)): the Mattering node (start a negotiation from a product, get a negotiation or its result, products, approvals) and the Mattering Trigger (deal reached, no deal, approval requested, approval decided), on a company API key. Not yet on npm.
+- **`n8n-nodes-mattering` 0.1.0** ([`integrations/n8n`](integrations/n8n)): the Mattering node (start a negotiation from a product, get a negotiation or its result, products, approvals) and the Mattering Trigger (deal reached, no deal, approval requested, approval decided), on a company API key. On npm, published from GitHub Actions with provenance.
+- **`n8n-nodes-mattering` 0.1.1**: Product Fields moves into the start operation's Additional Options, and the approval status into Filters, as n8n's lint asks. A workflow built on 0.1.0 sets both again.
 - **The Zapier app** ([`integrations/zapier`](integrations/zapier)): the same, as instant triggers, an action and two searches. Not yet on Zapier.
 
 ## 0.1.2 (mcp), December 2026

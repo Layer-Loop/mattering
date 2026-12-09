@@ -40,7 +40,7 @@ function executing(params: Record<string, unknown>, replies: Record<string, unkn
 
 test("n8n: start a negotiation from a product, with its fields, once however often the workflow retries", async () => {
   const created = { id: "ses_0123456789abcdef01234567", phase: "created", invitations: [{ role: "buyer", code: "inv_b" }, { role: "seller", code: "inv_s" }] };
-  const { context, sent } = executing({ resource: "negotiation", operation: "start", product: "LDS-BRS", fields: '{"pallets": 12, "collectionDate": "2027-01-14"}', buyerLabel: "Harrow Supplies", sellerLabel: "Northern Haulage", options: { rounds: 2, idempotencyKey: "order-5521" } }, { "POST /sessions": created });
+  const { context, sent } = executing({ resource: "negotiation", operation: "start", product: "LDS-BRS", buyerLabel: "Harrow Supplies", sellerLabel: "Northern Haulage", options: { fields: '{"pallets": 12, "collectionDate": "2027-01-14"}', rounds: 2, idempotencyKey: "order-5521" } }, { "POST /sessions": created });
   const out = await new Mattering().execute.call(context as never);
   assert.deepEqual(out[0]![0]!.json, created);
   assert.deepEqual(sent[0], {
@@ -50,7 +50,7 @@ test("n8n: start a negotiation from a product, with its fields, once however oft
     body: { mechanism: "negotiation", sealing: "server", product: "LDS-BRS", fields: { pallets: 12, collectionDate: "2027-01-14" }, terms: { rounds: 2 }, timing: { biddingSeconds: 300 }, invitations: [{ role: "buyer", label: "Harrow Supplies" }, { role: "seller", label: "Northern Haulage" }] },
     headers: { "Idempotency-Key": "order-5521" },
   } as never);
-  const bad = executing({ resource: "negotiation", operation: "start", product: "LDS-BRS", fields: "{pallets: 12", buyerLabel: "A", sellerLabel: "B" }, {});
+  const bad = executing({ resource: "negotiation", operation: "start", product: "LDS-BRS", buyerLabel: "A", sellerLabel: "B", options: { fields: "{pallets: 12" } }, {});
   await assert.rejects(new Mattering().execute.call(bad.context as never), /Fields: want a JSON object/);
 });
 
@@ -64,7 +64,7 @@ test("n8n: read a result, products and approvals", async () => {
   assert.deepEqual(result.json, [{ outcome: { deal: true, price: 900 } }]);
   const products = await run({ resource: "product", operation: "getAll" }, { "GET /products": { products: [{ identifier: "A" }, { identifier: "B" }] } });
   assert.deepEqual(products.json, [{ identifier: "A" }, { identifier: "B" }], "one item per product");
-  const pending = await run({ resource: "approval", operation: "getAll", status: "pending" }, { "GET /approvals": { approvals: [{ id: "apr_1" }] } });
+  const pending = await run({ resource: "approval", operation: "getAll", filters: { status: "pending" } }, { "GET /approvals": { approvals: [{ id: "apr_1" }] } });
   assert.deepEqual([pending.json, pending.sent[0]!.qs], [[{ id: "apr_1" }], { status: "pending" }]);
 });
 

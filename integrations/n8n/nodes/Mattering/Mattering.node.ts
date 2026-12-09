@@ -92,14 +92,6 @@ export class Mattering implements INodeType {
         description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
       },
       {
-        displayName: "Fields",
-        name: "fields",
-        type: "json",
-        default: "{}",
-        displayOptions: { show: { resource: ["negotiation"], operation: ["start"] } },
-        description: 'The product\'s field values, by name, such as {"pallets": 12, "collectionDate": "2027-01-14"}. A product with no fields needs none.',
-      },
-      {
         displayName: "Buyer",
         name: "buyerLabel",
         type: "string",
@@ -125,6 +117,7 @@ export class Mattering implements INodeType {
         default: {},
         displayOptions: { show: { resource: ["negotiation"], operation: ["start"] } },
         options: [
+          { displayName: "Product Fields", name: "fields", type: "json", default: "{}", description: 'The product\'s field values, by name, such as {"pallets": 12, "collectionDate": "2027-01-14"}. A product with no fields needs none.' },
           { displayName: "Rounds", name: "rounds", type: "number", typeOptions: { minValue: 1, maxValue: 10 }, default: 3, description: "How many rounds of sealed offers before there is no deal" },
           { displayName: "Seconds per Round", name: "biddingSeconds", type: "number", typeOptions: { minValue: 30 }, default: 300 },
           { displayName: "Idempotency Key", name: "idempotencyKey", type: "string", default: "", description: "The same key starts the negotiation once, however often the workflow retries. Use something from the trigger, such as an order number." },
@@ -149,18 +142,26 @@ export class Mattering implements INodeType {
         displayOptions: { show: { resource: ["approval"], operation: ["get"] } },
       },
       {
-        displayName: "Status",
-        name: "status",
-        type: "options",
-        default: "",
+        displayName: "Filters",
+        name: "filters",
+        type: "collection",
+        placeholder: "Add filter",
+        default: {},
         displayOptions: { show: { resource: ["approval"], operation: ["getAll"] } },
         options: [
-          { name: "Any", value: "" },
-          { name: "Approved", value: "approved" },
-          { name: "Expired", value: "expired" },
-          { name: "Pending", value: "pending" },
-          { name: "Refused", value: "refused" },
-          { name: "Used", value: "used" },
+          {
+            displayName: "Status",
+            name: "status",
+            type: "options",
+            default: "pending",
+            options: [
+              { name: "Approved", value: "approved" },
+              { name: "Expired", value: "expired" },
+              { name: "Pending", value: "pending" },
+              { name: "Refused", value: "refused" },
+              { name: "Used", value: "used" },
+            ],
+          },
         ],
       },
     ],
@@ -191,7 +192,7 @@ export class Mattering implements INodeType {
         } else if (resource === "product" && operation === "getAll") reply = ((await mattering.call(this, "GET", "/products")) as { products: IDataObject[] }).products;
         else if (resource === "product") reply = (await mattering.call(this, "GET", `/products/${encodeURIComponent(this.getNodeParameter("product", i) as string)}`)) as IDataObject;
         else if (operation === "getAll") {
-          const status = this.getNodeParameter("status", i) as string;
+          const { status } = this.getNodeParameter("filters", i, {}) as { status?: string };
           reply = ((await mattering.call(this, "GET", "/approvals", undefined, status ? { status } : undefined)) as { approvals: IDataObject[] }).approvals;
         } else reply = (await mattering.call(this, "GET", `/approvals/${encodeURIComponent(this.getNodeParameter("approvalId", i) as string)}`)) as IDataObject;
         for (const json of Array.isArray(reply) ? reply : [reply]) out.push({ json, pairedItem: { item: i } });
@@ -210,15 +211,15 @@ export class Mattering implements INodeType {
 
 /** Start a negotiation from a product: the platform turns the product and its fields into the term sheet and the seller's limits. */
 async function start(this: IExecuteFunctions, i: number): Promise<IDataObject> {
-  const raw = this.getNodeParameter("fields", i, "{}") as string | IDataObject;
+  const options = this.getNodeParameter("options", i, {}) as { fields?: string | IDataObject; rounds?: number; biddingSeconds?: number; idempotencyKey?: string };
+  const raw = options.fields ?? "{}";
   let fields: IDataObject;
   try {
     fields = typeof raw === "string" ? (raw.trim() ? JSON.parse(raw) : {}) : raw;
   } catch {
-    throw new NodeOperationError(this.getNode(), 'Fields: want a JSON object, such as {"pallets": 12}', { itemIndex: i });
+    throw new NodeOperationError(this.getNode(), 'Product Fields: want a JSON object, such as {"pallets": 12}', { itemIndex: i });
   }
-  if (fields === null || typeof fields !== "object" || Array.isArray(fields)) throw new NodeOperationError(this.getNode(), "Fields: want a JSON object", { itemIndex: i });
-  const options = this.getNodeParameter("options", i, {}) as { rounds?: number; biddingSeconds?: number; idempotencyKey?: string };
+  if (fields === null || typeof fields !== "object" || Array.isArray(fields)) throw new NodeOperationError(this.getNode(), "Product Fields: want a JSON object", { itemIndex: i });
   const body: IDataObject = {
     mechanism: "negotiation",
     sealing: "server",
