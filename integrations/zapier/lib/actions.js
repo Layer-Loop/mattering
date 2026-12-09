@@ -79,6 +79,22 @@ const startNegotiation = {
   },
 };
 
+/** A deal's agreement record, as the sample shows it: the price, the terms and the parties, signed. */
+const SAMPLE_RECORD = {
+  format: 'mattering.agreement/1',
+  session: { id: 'ses_0123456789abcdef01234567', mechanism: 'negotiation', rule: 'midpoint', rounds: ['3f9c…', '8a41…'], origin: 'mattering.ai/log' },
+  terms: { termSheet: '5d2e…', sheet: { format: 'mattering.term-sheet/2', title: 'Pallets, Leeds to Bristol', priceCovers: 'Per pallet, VAT excluded.' }, choices: { delivery: 'express' } },
+  price: { unit: 'GBP', price: 940, base: 920, basisPoints: 0, perUnit: 20, atFloor: false },
+  parties: [
+    { role: 'buyer', label: 'Harrow Supplies', signer: '1b7e…', mandate: '9c02…', authority: 'within' },
+    { role: 'seller', label: 'Northern Haulage', signer: '64d1…', mandate: 'e5a7…', authority: 'within' },
+  ],
+  agreedAt: { round: 2, beaconRound: 34676224, time: '2027-01-12T10:15:00Z' },
+  references: [{ by: 'buyer', kind: 'purchase-order', id: 'PO-5521' }],
+  issuer: { key: '6d80…', name: 'Mattering Cloud (demonstration)' },
+  signature: '0f3a…',
+};
+
 const findResult = {
   key: 'find_result',
   noun: 'Result',
@@ -87,6 +103,40 @@ const findResult = {
     inputFields: [{ key: 'session_id', label: 'Negotiation ID', required: true, dynamic: 'session.id.name', helpText: 'Usually mapped from an earlier step, such as Start Negotiation; or choose a recent one.' }],
     perform: async (z, bundle) => [{ id: bundle.inputData.session_id, ...(await call(z, bundle, 'GET', `/sessions/${encodeURIComponent(bundle.inputData.session_id)}/result`)) }],
     sample: { id: 'ses_0123456789abcdef01234567', phase: 'finished', outcome: { kind: 'negotiation', deal: true, round: 2, price: 940 } },
+  },
+};
+
+const findAgreement = {
+  key: 'find_agreement',
+  noun: 'Agreement Record',
+  display: { label: 'Find Agreement Record', description: "Finds a deal's agreement record: the price, the terms and the parties in one document signed by Mattering, for a finance, contract or order system. None until a negotiation ends in a deal." },
+  operation: {
+    inputFields: [{ key: 'session_id', label: 'Negotiation ID', required: true, dynamic: 'session.id.name', helpText: 'Usually mapped from the Deal Reached trigger; or choose a recent one.' }],
+    perform: async (z, bundle) => {
+      const id = encodeURIComponent(bundle.inputData.session_id);
+      let record;
+      try {
+        record = await call(z, bundle, 'GET', `/sessions/${id}/agreement`);
+      } catch (e) {
+        // No deal, or not over yet: nothing found, which the Zap can branch on.
+        if (e && e.status === 404) return [];
+        throw e;
+      }
+      const result = await call(z, bundle, 'GET', `/sessions/${id}/result`);
+      return [{
+        id: bundle.inputData.session_id,
+        // What a payment or a contract cites; the same hash is on the Deal Reached delivery.
+        hash: result.agreement ? result.agreement.hash : null,
+        price: record.price.price,
+        unit: record.price.unit,
+        agreedAt: record.agreedAt.time,
+        signedBy: record.issuer.name,
+        record,
+        // The whole record as one text, to store as a file or attach as it is.
+        recordJson: JSON.stringify(record),
+      }];
+    },
+    sample: { id: 'ses_0123456789abcdef01234567', hash: 'a619c05c0f3793d6bd31bc58f578663dabd8afd75716814396cf1df9e74f4c97', price: 940, unit: 'GBP', agreedAt: '2027-01-12T10:15:00Z', signedBy: 'Mattering Cloud (demonstration)', record: SAMPLE_RECORD, recordJson: JSON.stringify(SAMPLE_RECORD) },
   },
 };
 
@@ -101,4 +151,4 @@ const findApproval = {
   },
 };
 
-module.exports = { startNegotiation, findResult, findApproval, fieldValues };
+module.exports = { startNegotiation, findResult, findAgreement, findApproval, fieldValues };

@@ -43,6 +43,7 @@ export class Mattering implements INodeType {
         options: [
           { name: "Start From Product", value: "start", action: "Start a negotiation from a product", description: "Start a negotiation whose terms come from one of your products, with its fields" },
           { name: "Get", value: "get", action: "Get a negotiation", description: "Its phase, invitations and rounds" },
+          { name: "Get Agreement Record", value: "agreement", action: "Get the agreement record of a negotiation", description: "A deal's price, terms and parties in one document signed by Mattering, for a finance, contract or order system" },
           { name: "Get Result", value: "result", action: "Get the result of a negotiation", description: "Whether there was a deal, at what price and on which options" },
         ],
         default: "start",
@@ -130,7 +131,7 @@ export class Mattering implements INodeType {
         required: true,
         default: "",
         placeholder: "ses_…",
-        displayOptions: { show: { resource: ["negotiation"], operation: ["get", "result"] } },
+        displayOptions: { show: { resource: ["negotiation"], operation: ["get", "result", "agreement"] } },
       },
       {
         displayName: "Approval ID",
@@ -186,6 +187,7 @@ export class Mattering implements INodeType {
         const operation = this.getNodeParameter("operation", i) as string;
         let reply: IDataObject | IDataObject[];
         if (resource === "negotiation" && operation === "start") reply = await start.call(this, i);
+        else if (resource === "negotiation" && operation === "agreement") reply = await agreement.call(this, i);
         else if (resource === "negotiation") {
           const id = encodeURIComponent(this.getNodeParameter("sessionId", i) as string);
           reply = (await mattering.call(this, "GET", operation === "result" ? `/sessions/${id}/result` : `/sessions/${id}`)) as IDataObject;
@@ -241,4 +243,12 @@ async function start(this: IExecuteFunctions, i: number): Promise<IDataObject> {
     body,
     ...(options.idempotencyKey ? { headers: { "Idempotency-Key": options.idempotencyKey } } : {}),
   });
+}
+
+/** A deal's agreement record, whole, with the hash a payment or contract cites (the same as on the Deal Reached delivery). */
+async function agreement(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+  const id = encodeURIComponent(this.getNodeParameter("sessionId", i) as string);
+  const record = (await mattering.call(this, "GET", `/sessions/${id}/agreement`)) as { price: { price: number; unit: string }; agreedAt: { time: string }; issuer: { name: string } } & IDataObject;
+  const result = (await mattering.call(this, "GET", `/sessions/${id}/result`)) as { agreement?: { hash: string } };
+  return { sessionId: decodeURIComponent(id), hash: result.agreement?.hash ?? null, price: record.price.price, unit: record.price.unit, agreedAt: record.agreedAt.time, signedBy: record.issuer.name, record };
 }

@@ -28,7 +28,10 @@ const refusals = (response, z) => {
   }
   const message = typeof error === 'string' ? error : error.message || `Mattering answered ${response.status}`;
   if (response.status === 401) throw new z.errors.Error(`The API key was refused: ${message}`, 'AuthenticationError', 401);
-  throw new z.errors.Error(message, (error && error.code) || 'MatteringError', response.status);
+  const refused = new z.errors.Error(message, (error && error.code) || 'MatteringError', response.status);
+  // Zapier keeps the status only inside the message; a step that expects a 404 reads it here.
+  refused.status = response.status;
+  throw refused;
 };
 
 async function call(z, bundle, method, path, options = {}) {

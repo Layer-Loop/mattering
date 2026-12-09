@@ -122,13 +122,23 @@ curl -s https://mattering.ai/api/v1/webhooks -H "authorization: Bearer $MATTERIN
 
 The reply's `secret` is shown once. Each delivery is a POST of one event, with `Mattering-Signature: t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<body>` under the secret; `verifyDelivery` in `@mattering/platform/hosted` checks it. A failed delivery is retried with backoff, up to eight times, in order.
 
-Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`; and the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`.
+Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`, `agreement.accepted`; and the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`.
 
-`session.finished` says whether there was a deal (`data.deal`, with the round, or the auction's winner), so a workflow can branch on the event alone. No delivery carries an amount, a limit or a term sheet, as deliveries may pass through others' systems: read them with the key (`GET /sessions/{id}/result`, `GET /approvals/{id}`).
+`session.finished` says whether there was a deal (`data.deal`, with the round, or the auction's winner), so a workflow can branch on the event alone, and carries the agreement record's hash (`data.agreement`) where one was issued. No delivery carries an amount, a limit or a term sheet, as deliveries may pass through others' systems: read them with the key (`GET /sessions/{id}/result`, `GET /approvals/{id}`).
+
+## Agreement records
+
+A session that ends in a deal, or an auction with a winner, has an agreement record: the price, the terms and the parties in one document, signed by Mattering, in the format of [protocol section 12](protocol.md#12-agreement-records). The signing key is published at `https://mattering.ai/.well-known/mattering.json`, in the organisation format, so a reader checks the issuer as it checks any organisation's key.
+
+- `GET /sessions/{id}/agreement`: the record, to the organiser and both parties; of an auction's bidders, only the winner (others get 403). 404 until the session ends in a deal, with the reason. The result and the session view carry its hash, issuer and time (`agreement`).
+- `POST /sessions/{id}/agreement/acceptances` with `{ "organisation": <key>, "signature": <hex> }`: a party adds its organisation's signature over the record, as `acceptAgreement` in `@mattering/core/agreement` makes it; its role comes from its token. Its signature is checked first; the event `agreement.accepted` follows. Not in server-sealed sessions, where the organisation key is one Mattering made for the session.
+- `references` on joining: up to five of the party's own, such as `{ "kind": "purchase-order", "id": "PO-5521" }`, carried in the record.
+
+In server-sealed sessions Mattering holds both limits, so the record says whether each side dealt within its own (`authority`); client-sealed, it says `undisclosed`. `participant.agreement()` and `participant.verifyAgreement()` in `@mattering/client` read and check it, to level 3 with the side's own keys.
 
 ## From Zapier and n8n
 
-[`integrations/n8n`](../integrations/n8n) (the community node `n8n-nodes-mattering`) and [`integrations/zapier`](../integrations/zapier) make Mattering one step in a workflow, with a company API key: start a negotiation from a product, with its fields; read a negotiation's result; and start a workflow when a deal is reached, there is no deal, or an approval is requested or decided. They subscribe webhooks as above and check each delivery's signature. The negotiating stays with the agents, and approving with people in the console.
+[`integrations/n8n`](../integrations/n8n) (the community node `n8n-nodes-mattering`) and [`integrations/zapier`](../integrations/zapier) make Mattering one step in a workflow, with a company API key: start a negotiation from a product, with its fields; read a negotiation's result and a deal's agreement record; and start a workflow when a deal is reached, there is no deal, or an approval is requested or decided. They subscribe webhooks as above and check each delivery's signature. The negotiating stays with the agents, and approving with people in the console.
 
 ## Your records
 

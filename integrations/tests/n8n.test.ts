@@ -62,6 +62,10 @@ test("n8n: read a result, products and approvals", async () => {
   };
   const result = await run({ resource: "negotiation", operation: "result", sessionId: "ses_1" }, { "GET /sessions/ses_1/result": { outcome: { deal: true, price: 900 } } });
   assert.deepEqual(result.json, [{ outcome: { deal: true, price: 900 } }]);
+  // A deal's agreement record: whole, with its hash from the result.
+  const record = { format: "mattering.agreement/1", price: { unit: "GBP", price: 940 }, agreedAt: { round: 2, beaconRound: 34676224, time: "2027-01-12T10:15:00Z" }, issuer: { key: "6d80", name: "Mattering Cloud (demonstration)" }, signature: "0f3a" };
+  const agreement = await run({ resource: "negotiation", operation: "agreement", sessionId: "ses_1" }, { "GET /sessions/ses_1/agreement": record, "GET /sessions/ses_1/result": { outcome: { deal: true, price: 940 }, agreement: { hash: "a619c05c" } } });
+  assert.deepEqual(agreement.json, [{ sessionId: "ses_1", hash: "a619c05c", price: 940, unit: "GBP", agreedAt: "2027-01-12T10:15:00Z", signedBy: "Mattering Cloud (demonstration)", record }]);
   const products = await run({ resource: "product", operation: "getAll" }, { "GET /products": { products: [{ identifier: "A" }, { identifier: "B" }] } });
   assert.deepEqual(products.json, [{ identifier: "A" }, { identifier: "B" }], "one item per product");
   const pending = await run({ resource: "approval", operation: "getAll", filters: { status: "pending" } }, { "GET /approvals": { approvals: [{ id: "apr_1" }] } });

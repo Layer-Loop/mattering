@@ -13,6 +13,19 @@ The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, r
 
 - `agreement()` and `verifyAgreement()` on a participant and an organiser's session, and `Mattering.verifyAgreement(record, bundle?, identity?)`. The option `trustedIssuers` says which issuer keys to trust. Needs this release of `@mattering/core`.
 
+**`@mattering/mcp`**
+
+- A deal's status carries its agreement record (`agreement`): checked on this machine to level 3, with the deciding round opened again with this side's own keys, and whether the venue's domain publishes the signer's key. The assistant is asked to offer the record to its user. Needs this release of `@mattering/client`.
+
+**The MCP Registry**
+
+- `registry/hosted.server.json` 0.5.0: the hosted MCP server at mattering.ai/mcp now gives a deal's agreement record too, for the organiser and the parties (an auction's winner only).
+
+**Integrations**
+
+- **`n8n-nodes-mattering` 0.2.0**: Get Agreement Record, a deal's record whole, with its hash, price, unit, time and signer.
+- **The Zapier app 0.2.0**: the Find Agreement Record search, the same, with the record as JSON text too; it finds nothing until a negotiation ends in a deal. The Deal Reached sample shows the record's hash and summary.
+
 ## Unreleased: n8n node and Zapier app, December 2026
 
 - **`n8n-nodes-mattering` 0.1.0** ([`integrations/n8n`](integrations/n8n)): the Mattering node (start a negotiation from a product, get a negotiation or its result, products, approvals) and the Mattering Trigger (deal reached, no deal, approval requested, approval decided), on a company API key. On npm, published from GitHub Actions with provenance.

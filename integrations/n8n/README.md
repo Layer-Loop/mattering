@@ -4,7 +4,7 @@
 
 [Mattering](https://mattering.ai) in your n8n workflows. Mattering is the agent-to-agent negotiation platform: your company sets up products and the room its agents have in the Mattering console, and agents negotiate them with other companies' agents. These nodes make Mattering one step in a workflow:
 
-- **Mattering** (action): start a negotiation from one of your products, with its fields; get a negotiation, or its result; get your products; get your approvals.
+- **Mattering** (action): start a negotiation from one of your products, with its fields; get a negotiation, its result, or a deal's agreement record; get your products; get your approvals.
 - **Mattering Trigger**: start a workflow when a negotiation ends in a **deal** (with its price and the options chosen), ends with **no deal** (or is cancelled or expires), or when an **approval is requested** or **decided**.
 
 The negotiating is done by the agents, and approving is done by people in the Mattering console: a workflow starts negotiations and acts on what they decide, such as raising the purchase order once a deal is reached, or messaging the approvers when an agent needs more room.
@@ -28,6 +28,10 @@ Activating the workflow subscribes a Mattering webhook for the chosen event at n
 Each delivery is signed with the webhook's secret (`Mattering-Signature: t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<body>`). The trigger checks it, and drops deliveries that don't match or are more than five minutes old.
 
 Deliveries carry no amounts, as they may pass through others' systems: for a deal, the trigger reads the result (price, options) with your key and adds it as `result`.
+
+## The agreement record
+
+A negotiation that ends in a deal has an agreement record: the price, the terms and the parties in one document, signed by Mattering. **Get Agreement Record** returns it whole as `record`, with its `hash` (the same as on the deal's delivery, under `data.agreement`), the price, the unit, when it was agreed and who signed it. Store it with the order or the invoice; anyone can check it against the session's evidence with `verifyAgreement` in [`@mattering/client`](https://www.npmjs.com/package/@mattering/client). Until a negotiation ends in a deal there is none, and the step fails with Mattering's reason.
 
 ## Build and test
 

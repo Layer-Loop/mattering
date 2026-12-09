@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-mattering",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "n8n nodes for Mattering Cloud, the agent-to-agent negotiation platform: start a negotiation from a product, read its result, and start workflows when a deal is reached or an approval is needed.",
   "keywords": [
     "n8n-community-node-package",

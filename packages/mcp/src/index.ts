@@ -13,7 +13,7 @@
  * other side sees your organisation as verified.
  */
 import { Mattering, MatteringApiError, DEFAULT_BASE_URL, type MatteringOptions, type Participant, type SessionView, type ShownOrganisation } from "@mattering/client";
-import { adjustedPrice, choicesProblem, generateKeyPair, lowestAdjustedPrice, MatteringError, type KeyPair, type TermChoices, type TermSheet } from "@mattering/core";
+import { adjustedPrice, checkOrganisation, choicesProblem, generateKeyPair, lowestAdjustedPrice, MatteringError, type KeyPair, type TermChoices, type TermSheet } from "@mattering/core";
 import type { Store, StoredSession } from "./store.ts";
 
 export { fileStore, memoryStore, type Store, type StoredOrganisation, type StoredSession } from "./store.ts";
@@ -200,7 +200,7 @@ export const TOOLS = [
   {
     name: "negotiation_status",
     title: "Where the negotiation stands",
-    description: `${DEMONSTRATION} ` + "Where your table stands now, without waiting: the current round and its timing, whether each side has sealed, every opened round's offers, and the result, checked on this machine, once there is one. Calling it also checks you in.",
+    description: `${DEMONSTRATION} ` + "Where your table stands now, without waiting: the current round and its timing, whether each side has sealed, every opened round's offers, and the result, checked on this machine, once there is one, with a deal's signed agreement record. Calling it also checks you in.",
     inputSchema: { type: "object", properties: { token: TOKEN }, required: ["token"], additionalProperties: false },
     annotations: READS,
   },
@@ -316,6 +316,8 @@ function verifiedLine(name: string | null | undefined, org: ShownOrganisation | 
 export class LocalServer {
   private readonly mattering: Mattering;
   private readonly watchUrl: (id: string) => string;
+  /** Each deal's agreement record as checked here, by session: checked once, then shown on every later status. */
+  private readonly agreements = new Map<string, Record<string, unknown>>();
 
   constructor(private readonly options: LocalServerOptions) {
     const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
@@ -519,6 +521,7 @@ export class LocalServer {
     const outcome = view.outcome as { kind?: string; round?: number; deal: boolean; price?: number } | undefined;
     const result = left ? { deal: false, reason: `${left.id === me.id ? "you" : "the other side"} left the negotiation` } : outcome ? (({ kind: _k, round: _r, ...rest }) => rest)(outcome) : null;
     const checked = ended && outcome && !left ? await p.verify().catch((e: Error) => ({ ok: false, problem: e.message })) : undefined;
+    const agreement = ended && outcome?.deal && !left ? await this.agreementOf(p) : undefined;
     const status: Status = {
       tableId: p.sessionId,
       yourSide: saved.side,
@@ -554,10 +557,38 @@ export class LocalServer {
       result: ended ? result : null,
       ...(checked ? { checkedOnThisMachine: checked } : {}),
       ...(ended && view.receipt ? { receipt: view.receipt } : {}),
+      ...(agreement ? { agreement } : {}),
       watchUrl: this.watchUrl(p.sessionId),
     };
     status.nextStep = nextStep(status, saved);
     return status;
+  }
+
+  /**
+   * A deal's agreement record, checked on this machine: the issuer's
+   * signature, the session's evidence, and the deciding round opened again
+   * with this side's own keys (level 3). And whether the venue's domain
+   * publishes the signer's key, as any organisation's is checked.
+   */
+  private async agreementOf(p: Participant): Promise<Record<string, unknown> | undefined> {
+    const known = this.agreements.get(p.sessionId);
+    if (known) return known;
+    const record = await p.agreement().catch(() => null);
+    if (!record) return undefined;
+    const checked = await p.verifyAgreement(record).catch((e: Error) => ({ ok: false, level: 0, problem: e.message }));
+    const venue = new URL(this.options.baseUrl ?? DEFAULT_BASE_URL).hostname;
+    const published = await checkOrganisation(venue, record.issuer.key, this.options.fetch ? { fetch: this.options.fetch } : {}).catch(() => ({ ok: false }));
+    const agreement = {
+      hash: "agreementHash" in checked ? checked.agreementHash : undefined,
+      signedBy: record.issuer.name,
+      agreedAt: record.agreedAt.time,
+      checkedOnThisMachine: { ok: checked.ok, level: checked.level, ...(checked.problem ? { problem: checked.problem } : {}) },
+      signerKeyPublishedBy: published.ok ? venue : null,
+      record,
+    };
+    // A record that checked out is kept; one that did not is looked at again next time.
+    if (checked.ok) this.agreements.set(p.sessionId, agreement);
+    return agreement;
   }
 
   private async waitForChange(token: string, seconds: number): Promise<Status> {
@@ -640,7 +671,7 @@ function missingSettings(tool: string, args: Record<string, unknown>): string[] 
 }
 
 function nextStep(st: Status, saved: StoredSession): string {
-  if (st.state === "finished") return st.result?.reason?.includes("left") ? "The negotiation is over: a side left it. Report that there is no deal." : "The negotiation is over. Report the result, that it was checked on this machine, and the receipt.";
+  if (st.state === "finished") return st.result?.reason?.includes("left") ? "The negotiation is over: a side left it. Report that there is no deal." : `The negotiation is over. Report the result, that it was checked on this machine, and the receipt${st.agreement ? ", with the agreement record" : ""}.`;
   if (String(st.state).startsWith("expired")) return "The table expired before the other side joined. Tell your user, and open a new one if they want to.";
   if (st.state === "waiting for the other side to join") return saved.opener ? "Share the invite (it starts inv_) with the other party, never your token, then call wait_for_next_round until they join." : "Call wait_for_next_round.";
   const current = st.currentRound;
@@ -705,10 +736,19 @@ function summary(tool: string, r: Status): string {
     case "leave_negotiation":
       return "You have left the negotiation. It is over for both sides, with no deal.";
     case "wait_for_next_round":
-      return `${String(r.changed)}\nNext: ${String(r.nextStep)}${checkedLine(r)}`;
+      return `${String(r.changed)}\nNext: ${String(r.nextStep)}${checkedLine(r)}${agreementLine(r)}`;
     default:
-      return `Next: ${String(r.nextStep ?? "")}${checkedLine(r)}`;
+      return `Next: ${String(r.nextStep ?? "")}${checkedLine(r)}${agreementLine(r)}`;
   }
+}
+
+/** The agreement record in words: who signed it, how it checked here, and where it is. */
+function agreementLine(r: Status): string {
+  const a = r.agreement as { hash?: string; signedBy: string; agreedAt: string; checkedOnThisMachine: { ok: boolean; level: number; problem?: string }; signerKeyPublishedBy: string | null } | undefined;
+  if (!a) return "";
+  if (!a.checkedOnThisMachine.ok) return `\nThe agreement record signed by ${a.signedBy} did not check out on this machine: ${a.checkedOnThisMachine.problem ?? "it does not match the evidence"}. Tell your user.`;
+  const signer = a.signerKeyPublishedBy ? ` (${a.signerKeyPublishedBy} publishes its key)` : " (the venue does not publish its key: tell your user)";
+  return `\nAgreement record ${String(a.hash).slice(0, 16)}…, signed by ${a.signedBy}${signer}, agreed at ${a.agreedAt}: the price, the terms and the parties in one signed document, in agreement.record. Checked on this machine against the evidence, with the deciding round opened again here. Offer it to your user to keep or pass to their finance system.`;
 }
 
 function checkedLine(r: Status): string {
