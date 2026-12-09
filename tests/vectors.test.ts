@@ -4,6 +4,7 @@
  * vectors and the code from drifting apart.
  */
 import assert from "node:assert/strict";
+import { agreementHash, verifyAgreement } from "@mattering/core/agreement";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -247,4 +248,20 @@ test("vectors: a version 2 term sheet and its adjusted prices read as recorded",
   assert.equal(termSheetHash(v.sheet), v.expectedHash);
   for (const c of v.adjusted) assert.deepEqual(adjustedPrice(v.sheet, c.basePrice, c.choices), c.expected);
   assert.deepEqual(lowestAdjustedPrice(v.sheet, v.lowestAdjusted.basePrice), v.lowestAdjusted.expected);
+});
+
+test("vectors: an agreement record hashes, signs and checks to each level as recorded", async () => {
+  const v = load("agreement.json");
+  const source = load(v.source);
+  assert.equal(new TextDecoder().decode(canonicalBytes(Object.fromEntries(Object.entries(v.record).filter(([k]) => k !== "signature" && k !== "acceptances")))), v.canonical);
+  assert.equal(agreementHash(v.record), v.expectedHash);
+  const verifier = policyFor("testBeacon");
+  const alone = await verifyAgreement(v.record, { verifier });
+  assert.deepEqual([alone.ok, alone.level, alone.acceptances.every((a) => a.ok)], [true, v.levels.alone, true]);
+  const withEvidence = await verifyAgreement(v.record, { verifier, evidence: { rounds: [source.evidence] } });
+  assert.deepEqual([withEvidence.ok, withEvidence.level], [true, v.levels.withEvidence]);
+  const withFileKeys = await verifyAgreement(v.record, { verifier, evidence: { rounds: [source.evidence], fileKeys: source.fileKeys } });
+  assert.deepEqual([withFileKeys.ok, withFileKeys.level], [true, v.levels.withFileKeys]);
+  const changed = await verifyAgreement({ ...v.record, price: { ...v.record.price, price: v.record.price.price + 1, base: v.record.price.base } }, { verifier });
+  assert.equal(changed.ok, false);
 });

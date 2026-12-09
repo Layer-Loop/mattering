@@ -1,6 +1,6 @@
 # The agreement record: what was agreed, in one signed, checkable format
 
-**Decided 9 December 2026 (section 10).** Nothing here is built yet. When it is, protocol.md gains a section for it.
+**Decided 9 December 2026 (section 10).** Built in Core: the format, hash, signatures and checking are in `@mattering/core/agreement`, specified in [protocol.md, section 12](protocol.md#12-agreement-records). Issuing records on the platform is still to come (section 11).
 
 ## 1. What it is, and why
 
@@ -49,7 +49,7 @@ A JSON object, read strictly: unknown fields are refused, as for term sheets, si
   price: { unit, price, base?, sellerPrice?, basisPoints?, perUnit?, atFloor? },
   parties: [ { role, label, signer, mandate?, organisation?, authority? }, … ],
   agreedAt: { round, beaconRound, time },
-  rules?: { by, hash },
+  rules?: [ { by, hash }, … ],
   references?: [ { by, kind, id }, … ],
   supersedes?,
   issuer: { key, name },
@@ -75,14 +75,14 @@ A JSON object, read strictly: unknown fields are refused, as for term sheets, si
 | `price.basisPoints`, `price.perUnit`, `price.atFloor` | How the base price became the price (protocol section 10.3). |
 | `parties[].role` | `buyer` or `seller` in a negotiation. In an auction: the `organiser`, and the `winner`, whose role is buyer or seller depending on the auction's rule. |
 | `parties[].label` | The name the party gave, in its own words. |
-| `parties[].signer` | The agent key that signed its offers or bids. |
+| `parties[].signer` | The agent key that signed its offers or bids. An auction's organiser signs none, so has none. |
 | `parties[].mandate` | The hash of the public mandate the party carried, if it carried one. |
 | `parties[].organisation` | `{ key, name, domain?, check? }`: the organisation key and name from the mandate. With a domain, `check` is `{ foundIn: "well-known" \| "dns", at }`: the platform's record of the domain check. |
 | `parties[].authority` | `within`, `beyond` or `undisclosed`, as protocol section 10 judges it, and only what the issuer could judge: server-sealed sessions say within or beyond, client-sealed sessions undisclosed (decision D5). |
 | `agreedAt.round` | The round number, counting from 1. |
 | `agreedAt.beaconRound` | The release round that opened the deciding offers or bids. |
 | `agreedAt.time` | That round's scheduled time, as an ISO 8601 UTC timestamp, derived from the beacon's published schedule. |
-| `rules` | Optional. `{ by: "seller" \| "buyer", hash }`: the hash of the rule set version that set that side's range and limits. Only a hash: the rules stay private. Off by default; a side turns it on for itself (decision D6). |
+| `rules` | Optional. One `{ by: "seller" \| "buyer", hash }` per side that turned it on: the hash of the rule set version that set that side's range and limits. Only a hash: the rules stay private. Off by default; a side turns it on for itself (decision D6). |
 | `references` | Optional. Up to 10 of the parties' own references, such as a purchase order or a product identifier: `{ by: <role>, kind, id }`. They're the party's own words, not checked. |
 | `supersedes` | Optional. The hash of an earlier agreement record this one replaces (section 8). |
 | `issuer` | Who issued the record: an Ed25519 key and a name, for example Mattering Cloud's record key, one per environment, published in `https://mattering.ai/.well-known/mattering.json` (decision D9). |

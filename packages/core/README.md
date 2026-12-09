@@ -35,6 +35,7 @@ const payload = await open(sealed, await fetchRelease(QUICKNET, round));
 | `@mattering/core` | Sealing and opening, envelopes, the witness log and receipts, signed notes and cosignatures, auctions, sealed statements, negotiation policies, mandates, commitments, Merkle proofs |
 | `@mattering/core/recipients` | Sealing to named age X25519 recipients (envelope format 2), opening as a recipient, and disclosing one envelope's file key |
 | `@mattering/core/negotiation` | Making sealed offers, and working out a negotiation step, or a whole negotiation, from its evidence |
+| `@mattering/core/agreement` | Agreement records: building one from a judged session, its hash, the issuer's signature and the parties' acceptances, and checking it at three levels: signed, consistent with the evidence, re-judged |
 | `@mattering/core/drand-http` | Fetching drand releases from public relays |
 | `@mattering/core/testing` | **Tests only.** A local beacon whose secret you hold, so tests can run the real time lock offline |
 

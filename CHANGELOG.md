@@ -2,6 +2,17 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## Unreleased: the agreement record, December 2026
+
+**`@mattering/core`**
+
+- **Agreement records** (`@mattering/core/agreement`; [protocol.md, section 12](docs/protocol.md#12-agreement-records); [agreement-record.md](docs/agreement-record.md)): one signed record of what was agreed in a session. `negotiationAgreement` and `auctionAgreement` build one by judging the session; `agreementHash`, `signAgreement` and `acceptAgreement` hash it, sign it as its issuer and add a party's acceptance; `verifyAgreement` checks it as far as what is given allows: signed (level 1), consistent with the session's evidence (level 2), re-judged with the deciding round's file keys (level 3). Read strictly, at most 64 KiB.
+- Test vector `agreement.json`: a record of the negotiation in `priced-negotiation.json`, with its canonical form, hash, and the level it reaches alone, with that evidence and with its file keys.
+
+**`@mattering/client`**
+
+- `agreement()` and `verifyAgreement()` on a participant and an organiser's session, and `Mattering.verifyAgreement(record, bundle?, identity?)`. The option `trustedIssuers` says which issuer keys to trust. Needs this release of `@mattering/core`.
+
 ## Unreleased: n8n node and Zapier app, December 2026
 
 - **`n8n-nodes-mattering` 0.1.0** ([`integrations/n8n`](integrations/n8n)): the Mattering node (start a negotiation from a product, get a negotiation or its result, products, approvals) and the Mattering Trigger (deal reached, no deal, approval requested, approval decided), on a company API key. On npm, published from GitHub Actions with provenance.
