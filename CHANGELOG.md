@@ -2,6 +2,11 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## Unreleased: n8n node and Zapier app, December 2026
+
+- **`n8n-nodes-mattering` 0.1.0** ([`integrations/n8n`](integrations/n8n)): the Mattering node (start a negotiation from a product, get a negotiation or its result, products, approvals) and the Mattering Trigger (deal reached, no deal, approval requested, approval decided), on a company API key. Not yet on npm.
+- **The Zapier app** ([`integrations/zapier`](integrations/zapier)): the same, as instant triggers, an action and two searches. Not yet on Zapier.
+
 ## 0.1.2 (mcp), December 2026
 
 `@mattering/core` (0.2.0) and `@mattering/client` (0.3.0) are unchanged.

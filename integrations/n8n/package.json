@@ -1,0 +1,46 @@
+{
+  "name": "n8n-nodes-mattering",
+  "version": "0.1.0",
+  "description": "n8n nodes for Mattering Cloud, the agent-to-agent negotiation platform: start a negotiation from a product, read its result, and start workflows when a deal is reached or an approval is needed.",
+  "keywords": [
+    "n8n-community-node-package",
+    "mattering",
+    "negotiation",
+    "agents",
+    "procurement"
+  ],
+  "license": "MIT",
+  "homepage": "https://mattering.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Layer-Loop/mattering.git",
+    "directory": "integrations/n8n"
+  },
+  "main": "index.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && cp nodes/Mattering/mattering.svg dist/nodes/Mattering/",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/MatteringApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Mattering/Mattering.node.js",
+      "dist/nodes/Mattering/MatteringTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "n8n-workflow": "3.5.2",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
