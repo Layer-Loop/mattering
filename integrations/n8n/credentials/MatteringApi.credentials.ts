@@ -1,9 +1,10 @@
-import type { IAuthenticateGeneric, ICredentialTestRequest, ICredentialType, INodeProperties } from "n8n-workflow";
+import type { IAuthenticateGeneric, ICredentialTestRequest, ICredentialType, Icon, INodeProperties } from "n8n-workflow";
 
 /** A company's Mattering Cloud API key, made in the console (API keys). */
 export class MatteringApi implements ICredentialType {
   name = "matteringApi";
   displayName = "Mattering API";
+  icon: Icon = { light: "file:../nodes/Mattering/mattering.svg", dark: "file:../nodes/Mattering/mattering.dark.svg" };
   documentationUrl = "https://github.com/Layer-Loop/mattering/tree/main/integrations/n8n";
   properties: INodeProperties[] = [
     {

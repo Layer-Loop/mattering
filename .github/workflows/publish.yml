@@ -1,0 +1,69 @@
+# Publishes the n8n community node, n8n-nodes-mattering (integrations/n8n),
+# to npm with a provenance statement, from this repository's GitHub Actions.
+# n8n verifies only community nodes published this way (since 1 May 2026).
+#
+# Runs when a tag such as n8n-v0.1.0 is pushed; the tag must match the
+# version in integrations/n8n/package.json.
+#
+# One-time setup, on npmjs.com:
+#   - First publish: a granular access token, scoped to publishing, saved in
+#     this repository's Actions secrets as NPM_TOKEN.
+#   - Then: the package's settings → Trusted Publisher → GitHub Actions, with
+#     owner Layer-Loop, repository mattering, workflow publish.yml. Delete the
+#     NPM_TOKEN secret: npm then trusts this workflow, with nothing stored.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      - "n8n-v*.*.*"
+
+jobs:
+  n8n:
+    name: Publish n8n-nodes-mattering
+    runs-on: ubuntu-latest
+    permissions:
+      # The OIDC token, for npm provenance and trusted publishing.
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: integrations/n8n
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Update npm
+        run: npm install -g npm@^11.5.1
+
+      - name: Check the tag matches the version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "n8n-v${version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package version ${version}" >&2
+            exit 1
+          fi
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint (n8n's rules)
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Publish
+        run: npm publish --provenance --access public
+        env:
+          # Only for the first publish; empty once the trusted publisher is set.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

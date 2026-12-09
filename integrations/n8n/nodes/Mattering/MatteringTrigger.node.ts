@@ -14,7 +14,7 @@ export class MatteringTrigger implements INodeType {
   description: INodeTypeDescription = {
     displayName: "Mattering Trigger",
     name: "matteringTrigger",
-    icon: "file:mattering.svg",
+    icon: { light: "file:mattering.svg", dark: "file:mattering.dark.svg" },
     group: ["trigger"],
     version: 1,
     subtitle: '={{$parameter["event"]}}',
@@ -66,8 +66,9 @@ export class MatteringTrigger implements INodeType {
         if (data.webhookId) {
           try {
             await mattering.call(this, "DELETE", `/webhooks/${encodeURIComponent(String(data.webhookId))}`);
-          } catch {
-            // Already gone.
+          } catch (error) {
+            // Already gone, most likely: deactivating still succeeds.
+            this.logger.warn(`Mattering: could not remove webhook ${String(data.webhookId)}: ${(error as Error).message}`);
           }
         }
         delete data.webhookId;

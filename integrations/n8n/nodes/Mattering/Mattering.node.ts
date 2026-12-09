@@ -4,15 +4,15 @@
  * and approvals. The negotiating is done by the agents; approving is done by
  * people, in the Mattering console.
  */
-import type { IDataObject, IExecuteFunctions, ILoadOptionsFunctions, INodeExecutionData, INodePropertyOptions, INodeType, INodeTypeDescription } from "n8n-workflow";
-import { NodeConnectionTypes, NodeOperationError } from "n8n-workflow";
+import type { IDataObject, IExecuteFunctions, JsonObject, ILoadOptionsFunctions, INodeExecutionData, INodePropertyOptions, INodeType, INodeTypeDescription } from "n8n-workflow";
+import { NodeApiError, NodeConnectionTypes, NodeOperationError } from "n8n-workflow";
 import { mattering } from "./shared";
 
 export class Mattering implements INodeType {
   description: INodeTypeDescription = {
     displayName: "Mattering",
     name: "mattering",
-    icon: "file:mattering.svg",
+    icon: { light: "file:mattering.svg", dark: "file:mattering.dark.svg" },
     group: ["transform"],
     version: 1,
     subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
@@ -43,7 +43,7 @@ export class Mattering implements INodeType {
         options: [
           { name: "Start From Product", value: "start", action: "Start a negotiation from a product", description: "Start a negotiation whose terms come from one of your products, with its fields" },
           { name: "Get", value: "get", action: "Get a negotiation", description: "Its phase, invitations and rounds" },
-          { name: "Get Result", value: "result", action: "Get a negotiation's result", description: "Whether there was a deal, at what price and on which options" },
+          { name: "Get Result", value: "result", action: "Get the result of a negotiation", description: "Whether there was a deal, at what price and on which options" },
         ],
         default: "start",
       },
@@ -79,7 +79,7 @@ export class Mattering implements INodeType {
         required: true,
         default: "",
         displayOptions: { show: { resource: ["negotiation"], operation: ["start"] } },
-        description: 'A product set up in the Mattering console. Choose from the list, or specify an ID or identifier using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+        description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
       },
       {
         displayName: "Product Name or ID",
@@ -89,7 +89,7 @@ export class Mattering implements INodeType {
         required: true,
         default: "",
         displayOptions: { show: { resource: ["product"], operation: ["get"] } },
-        description: 'A product set up in the Mattering console. Choose from the list, or specify an ID or identifier using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+        description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
       },
       {
         displayName: "Fields",
@@ -156,14 +156,15 @@ export class Mattering implements INodeType {
         displayOptions: { show: { resource: ["approval"], operation: ["getAll"] } },
         options: [
           { name: "Any", value: "" },
-          { name: "Pending", value: "pending" },
           { name: "Approved", value: "approved" },
+          { name: "Expired", value: "expired" },
+          { name: "Pending", value: "pending" },
           { name: "Refused", value: "refused" },
           { name: "Used", value: "used" },
-          { name: "Expired", value: "expired" },
         ],
       },
     ],
+    usableAsTool: true,
   };
 
   methods = {
@@ -186,20 +187,21 @@ export class Mattering implements INodeType {
         if (resource === "negotiation" && operation === "start") reply = await start.call(this, i);
         else if (resource === "negotiation") {
           const id = encodeURIComponent(this.getNodeParameter("sessionId", i) as string);
-          reply = await mattering.call(this, "GET", operation === "result" ? `/sessions/${id}/result` : `/sessions/${id}`);
+          reply = (await mattering.call(this, "GET", operation === "result" ? `/sessions/${id}/result` : `/sessions/${id}`)) as IDataObject;
         } else if (resource === "product" && operation === "getAll") reply = ((await mattering.call(this, "GET", "/products")) as { products: IDataObject[] }).products;
-        else if (resource === "product") reply = await mattering.call(this, "GET", `/products/${encodeURIComponent(this.getNodeParameter("product", i) as string)}`);
+        else if (resource === "product") reply = (await mattering.call(this, "GET", `/products/${encodeURIComponent(this.getNodeParameter("product", i) as string)}`)) as IDataObject;
         else if (operation === "getAll") {
           const status = this.getNodeParameter("status", i) as string;
           reply = ((await mattering.call(this, "GET", "/approvals", undefined, status ? { status } : undefined)) as { approvals: IDataObject[] }).approvals;
-        } else reply = await mattering.call(this, "GET", `/approvals/${encodeURIComponent(this.getNodeParameter("approvalId", i) as string)}`);
+        } else reply = (await mattering.call(this, "GET", `/approvals/${encodeURIComponent(this.getNodeParameter("approvalId", i) as string)}`)) as IDataObject;
         for (const json of Array.isArray(reply) ? reply : [reply]) out.push({ json, pairedItem: { item: i } });
       } catch (error) {
         if (this.continueOnFail()) {
           out.push({ json: { error: (error as Error).message }, pairedItem: { item: i } });
           continue;
         }
-        throw error;
+        // A problem with the inputs is already the node's; anything else is Mattering's answer.
+        throw error instanceof NodeOperationError ? error : new NodeApiError(this.getNode(), error as JsonObject, { itemIndex: i });
       }
     }
     return [out];
