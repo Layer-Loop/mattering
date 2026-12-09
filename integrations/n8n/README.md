@@ -49,7 +49,7 @@ git tag n8n-v0.1.1
 git push origin n8n-v0.1.1
 ```
 
-The workflow checks the tag against the version, then lints, tests, builds and publishes. The first publish uses a granular npm token saved as the `NPM_TOKEN` secret; after it, add the workflow as the package's trusted publisher on npm (owner `Layer-Loop`, repository `mattering`, workflow `publish.yml`) and delete the secret.
+The workflow checks the tag against the version, then lints, tests, builds and stages the release on npm. No token is stored: npm trusts the workflow as the package's trusted publisher (owner `Layer-Loop`, repository `mattering`, workflow `publish.yml`), which may only stage. The release goes public once a maintainer approves it on npmjs.com with two-factor authentication.
 
 Once it is on npm, check it with `npx @n8n/scan-community-package n8n-nodes-mattering`, and submit it for verification in the [n8n Creator Portal](https://creators.n8n.io/nodes).
 
