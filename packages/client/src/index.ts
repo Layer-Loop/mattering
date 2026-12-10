@@ -61,7 +61,10 @@ import {
 import { discloseStep, prepareOffer, verifyNegotiation, withFileKeys, type SealedPrices, type StepInputs } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo } from "@mattering/core/recipients";
 import { verifyAgreement, type AgreementRecord, type AgreementVerification } from "@mattering/core/agreement";
+import { Setup } from "./setup.ts";
 
+export { Setup, definitionOf } from "./setup.ts";
+export type { Draft, DraftCheck, DraftItemCheck, DraftItemInput, DraftKind, DraftState, HouseTermsView, ResolvedProduct, SetupScope, Versioned } from "./setup.ts";
 export const DEFAULT_BASE_URL = "https://mattering.ai/api/v1";
 
 export { adjustedPrice, lowestAdjustedPrice };
@@ -87,6 +90,8 @@ export function priceTable(sheet: TermSheet, basePrice: number): { choices: Term
 export interface MatteringOptions {
   /** An integrator's API key. Needed to create sessions and to act as their organiser; not to join one. */
   apiKey?: string;
+  /** A setup key (`mk_setup_test_…`, Mattering Cloud): reads your company's set-up and writes drafts for your people to approve. See `setup`. */
+  setupKey?: string;
   baseUrl?: string;
   fetch?: typeof fetch;
   /** Beacons a policy may seal to. Default: drand quicknet. */
@@ -404,6 +409,20 @@ export class Mattering {
       return a.status === "pending" ? undefined : a;
     }, timeoutMs),
   };
+
+  /**
+   * Setting up (Mattering Cloud), with a setup key: read house terms, products
+   * and rule sets in full, and write drafts of changes, checked as the console
+   * checks a save. Nothing goes live until a person approves it in the console.
+   */
+  readonly setup = new Setup(
+    (method, path, opts) => this.request(method, path, opts),
+    () => {
+      if (!this.options.setupKey) throw new MatteringApiError("unauthorised", "setting up needs a setup key: new Mattering({ setupKey }), made on the console's API keys page", 401);
+      return this.options.setupKey;
+    },
+    (look, timeoutMs) => this.until(look, timeoutMs),
+  );
 
   readonly webhooks = {
     create: (url: string, events?: string[]) => this.request<{ id: string; url: string; secret: string }>("POST", "/webhooks", { auth: this.needKey(), body: { url, ...(events ? { events } : {}) } }),

@@ -104,6 +104,28 @@ With Mattering Cloud's approvals, a person at your company signs off what its ag
 
 `secrets()` and `resume()` pick a session up again in another process. The full guide, including negotiations, limit matches, events and webhooks, is in [docs/api.md](https://github.com/Layer-Loop/mattering/blob/main/docs/api.md). The hosted API is an invite-only sandbox for now.
 
+## Set up through the API (Mattering Cloud)
+
+With a setup key (`mk_setup_test_…`, made on the console's API keys page), read your company's house terms, products and rule sets, and write drafts of changes. Each draft is checked as the console checks a save; submitted, it waits for a person with the finance role, or your organisation's administrator, to approve it in the console. Nothing goes live by itself, and a setup key can't negotiate.
+
+```ts
+import { Mattering, definitionOf } from "@mattering/client";
+
+const mattering = new Mattering({ setupKey: process.env.MATTERING_SETUP_KEY });
+const { product } = await mattering.setup.product("B-112");
+const draft = await mattering.setup.drafts.write([{ kind: "product", target: product.id, definition: { ...definitionOf(product), baseLimit: 740 } }]);
+if (draft.check.ok) await mattering.setup.drafts.submit(draft.id);
+```
+
+The package also has a command, to keep your set-up as files in your repository and propose changes from there:
+
+```bash
+MATTERING_SETUP_KEY=mk_setup_test_… npx -p @mattering/client mattering-setup pull
+npx -p @mattering/client mattering-setup push --submit
+```
+
+Who can do what, the routes and a recipe for a coding agent: [docs/setting-up.md](https://github.com/Layer-Loop/mattering/blob/main/docs/setting-up.md).
+
 ## Licence
 
 MIT. Source: [github.com/Layer-Loop/mattering](https://github.com/Layer-Loop/mattering), in `packages/client`.

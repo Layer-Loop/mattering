@@ -12,6 +12,7 @@ Base URL: `https://mattering.ai/api/v1`. JSON in and out. Errors are `{ "error":
 | --- | --- | --- |
 | `Bearer mk_test_…` | An integrator, by its API key | Create and run sessions, see everything in its own, manage webhooks |
 | `Bearer tok_…` | A participant, by the token it got on joining | Bid, check in, disclose, cancel (negotiations), in its own session only |
+| `Bearer mk_setup_test_…` | A company's setup key (Mattering Cloud) | Read its house terms, products and rule sets, and write drafts of changes for its people to approve ([setting up](setting-up.md)); nothing else |
 | none | Anyone | Join with an invitation (`inv_…`), ask what an invitation is for (`GET /sessions/{id}/invitation?code=…`), read a round's policy, and see what a session shows the public |
 
 API keys are issued through Mattering's console, which is invite-only for now; there is no sign-up. Identity stays with you: a participant is its keys and the label you give it.
@@ -97,6 +98,10 @@ Before a company's agent joins a negotiation, a person at the company approves w
 
 The approver sees the limit, in the console; the other side never does. A company with no policy is unaffected, and joining with only an invitation works as before. In the SDK: `mattering.approvals.request(invitation, { limit })`, `approvals.wait(id)`, then `join(invitation, { limit, approval: id })`; with an API key, `join` sends it.
 
+## Setting up (Mattering Cloud)
+
+A company's house terms, products and rule sets can be prepared through the API with a setup key, as drafts that a person approves in the console before they go live: `GET /house-terms`, `/products`, `/rules`, and `POST /drafts`, `/drafts/{id}/check`, `/drafts/{id}/submit`. The company's API key can't write drafts, and a setup key can't negotiate. In the SDK: `new Mattering({ setupKey }).setup`; from a repository: `mattering-setup pull` and `push`. All of it, with who can do what: [setting-up.md](setting-up.md).
+
 ## Negotiations and limit matches
 
 `"mechanism": "negotiation"` runs rounds between one buyer and one seller (`invitations` with `"role": "buyer"` and `"role": "seller"`): each seals one offer per round; if the buyer's is at least the seller's, the deal is at the midpoint; otherwise the next round, up to `terms.rounds`. `"limit-match"` is one round in which each side seals only its limit.
@@ -122,7 +127,7 @@ curl -s https://mattering.ai/api/v1/webhooks -H "authorization: Bearer $MATTERIN
 
 The reply's `secret` is shown once. Each delivery is a POST of one event, with `Mattering-Signature: t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<body>` under the secret; `verifyDelivery` in `@mattering/platform/hosted` checks it. A failed delivery is retried with backoff, up to eight times, in order.
 
-Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`, `agreement.accepted`; and the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`.
+Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`, `agreement.accepted`; the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`; and its setup changes: `draft.submitted` and `draft.decided`.
 
 `session.finished` says whether there was a deal (`data.deal`, with the round, or the auction's winner), so a workflow can branch on the event alone, and carries the agreement record's hash (`data.agreement`) where one was issued. No delivery carries an amount, a limit or a term sheet, as deliveries may pass through others' systems: read them with the key (`GET /sessions/{id}/result`, `GET /approvals/{id}`).
 
