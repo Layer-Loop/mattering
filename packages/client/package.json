@@ -6,6 +6,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "bin": {
+    "mattering-setup": "./src/setup-bin.ts"
+  },
   "dependencies": {
     "@mattering/core": "0.4.0"
   },
