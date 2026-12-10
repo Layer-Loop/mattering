@@ -172,6 +172,20 @@ console.log("client: worked out an auction's winner from its evidence, and refus
   const tools = replies.find((r) => r.id === 2)?.result.tools?.map((t) => t.name) ?? [];
   if (replies.find((r) => r.id === 1)?.result.serverInfo?.name !== "mattering-local" || !tools.includes("start_negotiation") || !tools.includes("make_offer")) throw new Error("mcp serve: " + JSON.stringify(replies));
   console.log(`mcp: made an organisation key readable only by its owner, and served ${tools.length} tools over stdio`);
+  // The setup commands: each refuses without a setup key, and the MCP one serves only its own tools with one.
+  const refusesWithoutKey = (bin: string, args: string[]): boolean => {
+    try {
+      execFileSync(join(trial, "node_modules", ".bin", bin), args, { cwd: trial, encoding: "utf8", input: "", env: { ...process.env, MATTERING_SETUP_KEY: "" }, stdio: ["pipe", "pipe", "pipe"] });
+      return false;
+    } catch (error) {
+      return (error as { status?: number }).status === 2 && /MATTERING_SETUP_KEY/.test(String((error as { stderr?: string }).stderr));
+    }
+  };
+  if (!refusesWithoutKey("mattering-setup", ["pull"]) || !refusesWithoutKey("mattering-mcp", ["setup"])) throw new Error("setup commands: ran without a setup key");
+  const setupReplies = execFileSync(join(trial, "node_modules", ".bin", "mattering-mcp"), ["setup"], { cwd: trial, encoding: "utf8", input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) + "\n", env: { ...process.env, MATTERING_SETUP_KEY: "mk_setup_test_" + "0".repeat(32) }, stdio: ["pipe", "pipe", "pipe"] });
+  const setupTools = (JSON.parse(setupReplies.trim()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+  if (!setupTools.includes("draft_setup_change") || setupTools.includes("make_offer")) throw new Error("mcp setup: " + setupReplies);
+  console.log(`setup: mattering-setup and mattering-mcp setup refuse without a setup key; with one, mattering-mcp setup serves its ${setupTools.length} tools`);
   // The types resolve for a TypeScript user too.
   writeFileSync(
     join(trial, "types.ts"),

@@ -17,7 +17,7 @@ export const SETUP_SERVER = {
   name: "mattering-setup",
   title: "Mattering set-up: drafts for your people to approve",
   // Kept with SERVER.version in index.ts: the package's own.
-  version: "0.3.0",
+  version: "0.4.0",
   icons: [
     { src: "https://mattering.ai/favicon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
     { src: "https://mattering.ai/apple-touch-icon.png", mimeType: "image/png", sizes: ["180x180"] },

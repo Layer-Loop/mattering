@@ -2,6 +2,23 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## 0.6.0 (client) and 0.4.0 (mcp), 10 December 2026: setting up through the API
+
+`@mattering/core` is unchanged, at 0.4.0. Mattering Cloud only: a company's house terms, products and rule sets, prepared as drafts with a setup key, approved by a person in the console ([setting-up.md](docs/setting-up.md)).
+
+**`@mattering/client` 0.6.0**
+
+- `new Mattering({ setupKey }).setup`: `houseTerms`, `products`, `product`, `rules` and `ruleSet` read the set-up in full; `drafts.write`, `list`, `get`, `check`, `submit`, `withdraw` and `wait` handle drafts. `definitionOf()` strips the id, version and stamps from an item read, to send it back as a draft. Without a setup key these reject, saying which key they need.
+- The `mattering-setup` command (`npx -p @mattering/client mattering-setup`): `pull` writes the set-up as files, `push` drafts what changed as one change and prints its check (`--submit` to submit it if it passes), and `drafts` lists where they stand. A stale copy sends nothing. The key comes from `MATTERING_SETUP_KEY` only.
+
+**`@mattering/mcp` 0.4.0**
+
+- `mattering-mcp setup`: a second MCP server on stdio, apart from the negotiation tools and only with `MATTERING_SETUP_KEY`, with seven tools to read the set-up, draft, check, submit (only once the user asks), follow and withdraw changes. Nothing it writes is live until a person approves it. Needs this release of `@mattering/client`.
+
+**The MCP Registry**
+
+- `registry/local.server.json` 0.4.0.
+
 ## 0.4.0 (core), 0.5.0 (client) and 0.3.0 (mcp), 10 December 2026: the agreement record
 
 **`@mattering/core`**
