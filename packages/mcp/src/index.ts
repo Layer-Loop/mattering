@@ -22,7 +22,7 @@ export { SETUP_INSTRUCTIONS, SETUP_SERVER, SETUP_TOOLS, SetupServer, type SetupS
 export const SERVER = {
   name: "mattering-local",
   title: "Mattering sealed negotiations, sealed on your own machine",
-  version: "0.3.0",
+  version: "0.4.0",
   // Shown by clients that support icons (MCP 2025-11-25); others ignore the field.
   icons: [
     { src: "https://mattering.ai/favicon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
