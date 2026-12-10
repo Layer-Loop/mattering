@@ -61,14 +61,11 @@ export function siteHeader(o: PageOptions): string {
 export function siteFooter(o: PageOptions): string {
   return `<footer class="site-foot"><div class="in">
 <nav aria-label="More"><ul>
-<li><a href="${o.site}/features">Features</a></li>
-<li><a href="${o.site}/integrations">Integrations</a></li>
 <li><a href="${o.site}/how-it-works">How it works</a></li>
 <li><a href="${o.paths.demos}">Demos</a></li>
 <li><a href="${o.site}/guides">Guides</a></li>
 <li><a href="${o.site}/research">Research</a></li>
-<li><a href="${o.site}/pricing">Pricing</a></li>
-<li><a href="${o.site}/built-and-coming">Built and coming</a></li>
+<li><a href="${o.site}/built-and-coming">Roadmap</a></li>
 <li><a href="${o.site}/core">Core</a></li>
 <li><a href="${GITHUB}/blob/main/docs/claims.md">Claims and limits</a></li>
 <li><a href="${o.site}/log">Public log</a></li>
