@@ -9,6 +9,9 @@
  *       Asks your domain, now, whether it publishes the key.
  *   mattering-mcp
  *       Runs the MCP server on stdio, for Claude and other assistants.
+ *   MATTERING_SETUP_KEY=mk_setup_test_… mattering-mcp setup
+ *       Runs the setup tools instead (Mattering Cloud), a server of their own:
+ *       read the company's set-up and draft changes for its people to approve.
  *
  * Settings: MATTERING_HOME (default ~/.mattering), MATTERING_API (default
  * https://mattering.ai/api/v1).
@@ -16,6 +19,7 @@
 import { createInterface } from "node:readline";
 import { checkOrganisation, generateKeyPair, isDomain, ORGANISATION_FORMAT } from "@mattering/core";
 import { LocalServer, fileStore, SERVER } from "./index.ts";
+import { SETUP_SERVER, SetupServer } from "./setup.ts";
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => {
@@ -70,11 +74,27 @@ async function check(): Promise<number> {
   return result.ok ? 0 : 1;
 }
 
-/** The MCP server on stdio: one JSON-RPC message per line in, one per line out. Nothing else goes to stdout. */
 function serve(): void {
   const server = new LocalServer({ store, ...(process.env.MATTERING_API ? { baseUrl: process.env.MATTERING_API } : {}) });
   const org = store.organisation();
   say(`${SERVER.title} ${SERVER.version}. Keys in ${store.dir}. ${org ? `Organisation: ${org.name}${org.domain ? ` (${org.domain})` : ", no domain"}.` : "No organisation set up: each table gets a key of its own, and the other side sees only a name. Run `mattering-mcp init` to set one up."}`);
+  stdio(server);
+}
+
+/** The setup tools, on a server of their own, only with a setup key from the environment. */
+function serveSetup(): number {
+  const setupKey = process.env.MATTERING_SETUP_KEY;
+  if (!setupKey || !/^mk_setup_(?:test|live)_[A-Za-z0-9]{16,64}$/.test(setupKey)) {
+    say("Set MATTERING_SETUP_KEY to a setup key (mk_setup_test_…), made on the console's API keys page. It drafts changes; a person approves them.");
+    return 2;
+  }
+  say(`${SETUP_SERVER.title} ${SETUP_SERVER.version}. Nothing it writes goes live until a person approves it in the console.`);
+  stdio(new SetupServer({ setupKey, ...(process.env.MATTERING_API ? { baseUrl: process.env.MATTERING_API } : {}) }));
+  return 0;
+}
+
+/** An MCP server on stdio: one JSON-RPC message per line in, one per line out. Nothing else goes to stdout. */
+function stdio(server: { handle(message: never): Promise<unknown> }): void {
   const lines = createInterface({ input: process.stdin });
   lines.on("line", (line) => {
     if (!line.trim()) return;
@@ -96,8 +116,9 @@ function serve(): void {
 const command = args[0];
 if (command === "init") process.exitCode = await init();
 else if (command === "check") process.exitCode = await check();
+else if (command === "setup") process.exitCode = serveSetup();
 else if (command === undefined || command.startsWith("--")) serve();
 else {
-  say(`Unknown command ${command}. Use: mattering-mcp init | check | (nothing, to serve)`);
+  say(`Unknown command ${command}. Use: mattering-mcp init | check | setup | (nothing, to serve)`);
   process.exitCode = 2;
 }
