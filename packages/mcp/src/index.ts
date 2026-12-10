@@ -17,6 +17,7 @@ import { adjustedPrice, checkOrganisation, choicesProblem, generateKeyPair, lowe
 import type { Store, StoredSession } from "./store.ts";
 
 export { fileStore, memoryStore, type Store, type StoredOrganisation, type StoredSession } from "./store.ts";
+export { SETUP_INSTRUCTIONS, SETUP_SERVER, SETUP_TOOLS, SetupServer, type SetupServerOptions } from "./setup.ts";
 
 export const SERVER = {
   name: "mattering-local",

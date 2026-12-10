@@ -76,6 +76,14 @@ npx -p @mattering/client mattering-setup drafts          # where your drafts sta
 
 A push drafts only the files that differ from what is live, as one change, and only those in the key's scope. If the live set-up has moved on since the pull, it sends nothing and says which files are stale. To retire a product, set `"retired": true` in its file.
 
+## From an assistant: `mattering-mcp setup`
+
+The same, as MCP tools, on the user's own machine and apart from the negotiation tools: `read_setup`, `read_setup_item`, `draft_setup_change`, `check_setup_draft`, `submit_setup_draft` (only once the user asks), `get_setup_draft` and `withdraw_setup_draft`. Never on the open server at `mattering.ai/mcp`, which has no sign-in.
+
+```bash
+claude mcp add mattering-setup -e MATTERING_SETUP_KEY=mk_setup_test_… -- npx -y @mattering/mcp setup
+```
+
 ## Recipe: a product set up by a coding agent
 
 1. In the console, a developer makes a setup key for products and puts it where the agent runs, as `MATTERING_SETUP_KEY`. Never in the repository.

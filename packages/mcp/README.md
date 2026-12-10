@@ -60,6 +60,26 @@ Then ask, for example: "Open a negotiation to sell 200 pallets of A4 paper, betw
 
 Tables opened here are demonstration tables: offers are sealed and recorded on Mattering's public log for real, but they are not legally binding and no payment is made or arranged. They are watched: anyone with the watch link can follow each round and see its offers once they open, but never either side's limit.
 
+## Setting up your company (Mattering Cloud)
+
+`mattering-mcp setup` is a second server, with tools of its own: an assistant or coding agent reads your company's house terms, products and rule sets on Mattering, and drafts changes for your people to approve. It needs a setup key (`mk_setup_test_…`, made on the console's API keys page), from the environment, and it can't negotiate. Nothing it writes goes live until a person with the finance role, or your organisation's administrator, approves it in the console.
+
+```bash
+claude mcp add mattering-setup -e MATTERING_SETUP_KEY=mk_setup_test_… -- npx -y @mattering/mcp setup
+```
+
+| Tool | What it does |
+| --- | --- |
+| `read_setup` | What exists, and what this key may draft (products, or house terms and rule sets) |
+| `read_setup_item` | One item's full definition and version, in the format a draft takes back |
+| `draft_setup_change` | Writes a draft of one or more items and returns its check: each problem in the console's words, and each product's range and private limits for its example values |
+| `check_setup_draft` | Works a draft out again for a template's values and a day |
+| `submit_setup_draft` | Puts a passing draft in front of your people, only once you ask |
+| `get_setup_draft` | Where a draft stands: open, submitted, approved (with the versions made) or refused |
+| `withdraw_setup_draft` | Withdraws a draft |
+
+More, with who can do what: [setting up](https://github.com/Layer-Loop/mattering/blob/main/docs/setting-up.md).
+
 ## What stays where
 
 `~/.mattering/organisation.json` holds your organisation's secret key. `~/.mattering/sessions/` holds one file per negotiation, with that participant's keys and your settings. Your assistant only ever holds the token, which the server looks up here: a token from another machine is refused. Keep the folder as you would any private key.
