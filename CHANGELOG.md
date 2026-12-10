@@ -2,7 +2,7 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
-## Unreleased: the agreement record, December 2026
+## 0.4.0 (core), 0.5.0 (client) and 0.3.0 (mcp), 10 December 2026: the agreement record
 
 **`@mattering/core`**
 
@@ -23,8 +23,8 @@ The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, r
 
 **Integrations**
 
-- **`n8n-nodes-mattering` 0.2.0**: Get Agreement Record, a deal's record whole, with its hash, price, unit, time and signer.
-- **The Zapier app 0.2.0**: the Find Agreement Record search, the same, with the record as JSON text too; it finds nothing until a negotiation ends in a deal. The Deal Reached sample shows the record's hash and summary.
+- **`n8n-nodes-mattering` 0.2.0** (released 9 December): Get Agreement Record, a deal's record whole, with its hash, price, unit, time and signer.
+- **The Zapier app 0.2.0** (pushed and promoted 10 December): the Find Agreement Record search, the same, with the record as JSON text too; it finds nothing until a negotiation ends in a deal. The Deal Reached sample shows the record's hash and summary.
 
 ## Unreleased: n8n node and Zapier app, December 2026
 

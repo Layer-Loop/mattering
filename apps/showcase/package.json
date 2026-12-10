@@ -6,7 +6,7 @@
   "type": "module",
   "dependencies": {
     "@anthropic-ai/sdk": "1.13.0",
-    "@mattering/core": "0.2.0",
+    "@mattering/core": "0.4.0",
     "@mattering/witness": "0.1.0"
   },
   "exports": {

@@ -1,6 +1,6 @@
 # The agreement record: what was agreed, in one signed, checkable format
 
-**Decided 9 December 2026 (section 10).** Built in Core: the format, hash, signatures and checking are in `@mattering/core/agreement`, specified in [protocol.md, section 12](protocol.md#12-agreement-records). Mattering's platform issues them: a session that ends in a deal has a record, read with `GET /sessions/{id}/agreement`, given by both MCP servers and by the Zapier and n8n integrations ([api.md](api.md#agreement-records)).
+**Decided 9 December 2026 (section 10).** Built, and released in `@mattering/core` 0.4.0 and `@mattering/client` 0.5.0. In Core: the format, hash, signatures and checking are in `@mattering/core/agreement`, specified in [protocol.md, section 12](protocol.md#12-agreement-records). Mattering's platform issues them: a session that ends in a deal has a record, read with `GET /sessions/{id}/agreement`, given by both MCP servers and by the Zapier and n8n integrations ([api.md](api.md#agreement-records)).
 
 ## 1. What it is, and why
 
@@ -187,7 +187,7 @@ All nine were decided on 9 December 2026, each as recommended: the option marked
 It never reveals the limit either way.
 
 **D6. Does the record name a rule set's hash?**
-- (a) **(decided)** Optionally, per side, set by the side's own platform account: off by default.
+- (a) **(decided)** Optionally, per side, set by the side's own platform account: off by default. Built 10 December 2026: on Mattering's platform, a company setting names the hash of the rule set version that set the seller's limits, when a negotiation started from its product.
 - (b) Always, when a rule set applied.
 - (c) Never in version 1.
 
