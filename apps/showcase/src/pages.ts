@@ -49,11 +49,10 @@ export function siteHeader(o: PageOptions): string {
   return `<header class="site-head"><div class="in">
 <div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><a class="poc" href="${o.site}/built-and-coming">Public preview</a></div>
 <nav class="site-nav" id="site-nav" aria-label="Main" popover><ul>
-<li><a href="${o.site}/how-it-works">How it works</a></li>
+<li><a href="${o.site}/features">Features</a></li>
+<li><a href="${o.site}/integrations">Integrations</a></li>
 <li><a href="${o.site}/developers">Developers</a></li>
-<li><a href="${o.site}/guides">Guides</a></li>
 <li><a href="${o.site}/pricing">Pricing</a></li>
-<li><a href="${GITHUB}">GitHub</a></li>
 </ul></nav>
 <div class="header-actions"><a class="nav-button" href="${o.paths.negotiation}">Try the demo</a><button class="menu-button" type="button" popovertarget="site-nav" aria-label="Menu"><svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="l1" d="M3 5.5h14"/><path class="l2" d="M3 10h14"/><path class="l3" d="M3 14.5h14"/></g></svg></button></div>
 </div></header>`;
@@ -62,9 +61,12 @@ export function siteHeader(o: PageOptions): string {
 export function siteFooter(o: PageOptions): string {
   return `<footer class="site-foot"><div class="in">
 <nav aria-label="More"><ul>
+<li><a href="${o.site}/features">Features</a></li>
+<li><a href="${o.site}/integrations">Integrations</a></li>
 <li><a href="${o.site}/how-it-works">How it works</a></li>
 <li><a href="${o.paths.demos}">Demos</a></li>
 <li><a href="${o.site}/guides">Guides</a></li>
+<li><a href="${o.site}/research">Research</a></li>
 <li><a href="${o.site}/pricing">Pricing</a></li>
 <li><a href="${o.site}/built-and-coming">Built and coming</a></li>
 <li><a href="${o.site}/core">Core</a></li>
@@ -125,7 +127,7 @@ const ROOMS: Record<RoomName, { title: string; description: string; eyebrow: str
     mechanic: "Every bid is sealed until a public clock opens them all at once. The highest bid wins.",
     scenario: "The package is 12 weeks of spring airtime, and bids run from £400,000 to £800,000. You can bid too.",
     how: "Not even we can open a bid early. When the time comes, your browser counts the bids itself.",
-    staged: "The companies are invented. We run the auction’s log and, until independent witnesses join, its cosigner.",
+    staged: "The companies are invented. We run the auction’s log; on mattering.ai it is cosigned by public witnesses we don’t run.",
     start: "Start the auction",
     hint: 'About 45 seconds. Bids are chosen by <span data-decider>a language model</span>.',
     doc: "showcase",
