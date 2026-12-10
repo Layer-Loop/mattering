@@ -21,7 +21,7 @@ export { fileStore, memoryStore, type Store, type StoredOrganisation, type Store
 export const SERVER = {
   name: "mattering-local",
   title: "Mattering sealed negotiations, sealed on your own machine",
-  version: "0.2.0",
+  version: "0.3.0",
   // Shown by clients that support icons (MCP 2025-11-25); others ignore the field.
   icons: [
     { src: "https://mattering.ai/favicon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
