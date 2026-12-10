@@ -2,6 +2,18 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## 0.4.1 (mcp), 10 December 2026
+
+`@mattering/core` (0.4.0) and `@mattering/client` (0.6.0) are unchanged.
+
+**`@mattering/mcp` 0.4.1**
+
+- The setup tools name each item as a person would: "house terms" (it read "house-terms house terms"), "product B-112", "rule set freight-lead-time". Found trying 0.4.0 against the live API.
+
+**The MCP Registry**
+
+- `registry/local.server.json` 0.4.1.
+
 ## 0.6.0 (client) and 0.4.0 (mcp), 10 December 2026: setting up through the API
 
 `@mattering/core` is unchanged, at 0.4.0. Mattering Cloud only: a company's house terms, products and rule sets, prepared as drafts with a setup key, approved by a person in the console ([setting-up.md](docs/setting-up.md)).

@@ -86,4 +86,10 @@ test("mcp setup: read, draft and check; submit only when the user asked; a refus
   assert.equal(refused.result.isError, true);
   assert.match(refused.result.content[0]!.text, /Refused by Mattering \(forbidden\): items\[0\]: this setup key drafts products, not rules/);
   assert.equal((await call(server, "get_setup_draft", { draftId: "nope" })).result.isError, true);
+  // Items are named as a person would: the house terms once, a product and a rule set by kind and identifier.
+  assert.match((await call(server, "get_setup_draft")).result.content[0]!.text, /drf_0+ withdrawn: product B-112$/m);
+  drafts[0]!.check.items = [{ kind: "house-terms", identifier: "house terms", ok: true }, { kind: "rules", identifier: "freight-lead-time", ok: false, problem: "a test fails" }];
+  const named = (await call(server, "get_setup_draft", { draftId: id })).result.content[0]!.text;
+  assert.match(named, /^passes: house terms$/m);
+  assert.match(named, /^FAILS: rule set freight-lead-time — a test fails$/m);
 });

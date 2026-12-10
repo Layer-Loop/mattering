@@ -17,7 +17,7 @@ export const SETUP_SERVER = {
   name: "mattering-setup",
   title: "Mattering set-up: drafts for your people to approve",
   // Kept with SERVER.version in index.ts: the package's own.
-  version: "0.4.0",
+  version: "0.4.1",
   icons: [
     { src: "https://mattering.ai/favicon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
     { src: "https://mattering.ai/apple-touch-icon.png", mimeType: "image/png", sizes: ["180x180"] },
@@ -121,9 +121,12 @@ function limits(c: { resolved?: DraftItemCheck["resolved"] }): string {
   return `range ${r.minPrice} to ${r.maxPrice} ${r.unit}; seller's ${"limit" in sl ? `limit ${sl.limit}` : `limits ${Object.entries(sl.choices).map(([k, v]) => `${k} ${v}`).join(", ")}`} ${r.unit}`;
 }
 
+/** An item as a person names it: "house terms", "product B-112", "rule set freight-lead-time". */
+const itemName = (c: DraftItemCheck): string => (c.kind === "house-terms" ? "house terms" : `${c.kind === "rules" ? "rule set" : "product"}${c.identifier ? ` ${c.identifier}` : ""}`);
+
 function checkLines(check: DraftCheck): string[] {
   return check.items.flatMap((c) => [
-    `${c.ok ? "passes" : "FAILS"}: ${c.kind} ${c.identifier ?? ""}${c.problem ? ` — ${c.problem}` : ""}${c.resolved ? ` (${c.example ? "example values: " : ""}${limits(c)})` : ""}`,
+    `${c.ok ? "passes" : "FAILS"}: ${itemName(c)}${c.problem ? ` — ${c.problem}` : ""}${c.resolved ? ` (${c.example ? "example values: " : ""}${limits(c)})` : ""}`,
     ...(c.tests ? [`  tests: ${c.tests.filter((t) => t.pass).length} of ${c.tests.length} pass`] : []),
     ...(c.products ?? []).map((p) => `  reaches ${p.identifier}: ${p.ok ? limits(p) || "a template without examples" : `would stop working: ${p.problem}`}`),
   ]);
@@ -199,7 +202,7 @@ export class SetupServer {
       case "get_setup_draft": {
         if (args.draftId === undefined) {
           const drafts = await setup.drafts.list(20);
-          return { text: drafts.length ? drafts.map((d) => `${d.id} ${d.state}: ${d.check.items.map((c) => c.identifier ?? c.kind).join(", ")}`).join("\n") : "No drafts yet.", structured: { drafts: drafts.map((d) => ({ id: d.id, state: d.state, items: d.check.items.map((c) => ({ kind: c.kind, identifier: c.identifier })), createdAt: d.createdAt, ...(d.decidedBy ? { decidedBy: d.decidedBy } : {}) })) } };
+          return { text: drafts.length ? drafts.map((d) => `${d.id} ${d.state}: ${d.check.items.map(itemName).join(", ")}`).join("\n") : "No drafts yet.", structured: { drafts: drafts.map((d) => ({ id: d.id, state: d.state, items: d.check.items.map((c) => ({ kind: c.kind, identifier: c.identifier })), createdAt: d.createdAt, ...(d.decidedBy ? { decidedBy: d.decidedBy } : {}) })) } };
         }
         const draft = await setup.drafts.get(draftId(args.draftId));
         return { text: draftSummary(draft), structured: { draft } };
