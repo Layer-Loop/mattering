@@ -94,6 +94,11 @@ Before a company's agent joins a negotiation, a person at the company approves w
 
 - `POST /approvals`, with the company's API key: `{ "invitation": "inv_…", "limit": 95 }` for a server-sealed negotiation, or `{ "invitation": "inv_…", "mandate": {…}, "opening": {…} }` for one sealed on the company's side (the opening lets the approver see the true limit). The side and the terms come from the negotiation itself. Returns the approval, `pending` or, within the policy's automatic range, `approved`. Refused with `beyond-policy` beyond its caps.
 - `GET /approvals` (`?status=pending`) and `GET /approvals/{id}`: the company's own approvals.
+- Each approval made since 14 December 2026 says why it needs the people it does, in `reason`, as the console's Approvals page does in one line:
+  - `{ "by": "limits", "kind", "side", "unit", "value", "deal", "threshold" }`: the company's approval limits decided. `value` is what was checked, a deal's value (`deal: true`: the price times the quantity) or a price, and `threshold` the limit it was measured against. `kind` is `auto` (an agent may agree it on its own), `over-auto` (past that, so one person), `two-above` or `two-below` (past the two-people limit), `two-deal` (a sale worth more than the two-people limit), `no-auto` (no automatic range, so one person) or `no-limits` (no limits for this unit, so one person).
+  - `{ "by": "rule", "rule": { "id", "identifier", "version", "row" }, "needed" }`: a pricing rule's row asked for more people (`needed`, 1 or 2) than the limits did.
+
+  Approvals made before then have no `reason`.
 - Join with the company's API key and `"approval": "apr_…"`. A company that requires approvals has its agent refused without one (`approval-required`), or with one for another negotiation, side, terms, a looser limit or a different mandate (`approval-mismatch`). An approval is used once.
 
 The approver sees the limit, in the console; the other side never does. A company with no policy is unaffected, and joining with only an invitation works as before. In the SDK: `mattering.approvals.request(invitation, { limit })`, `approvals.wait(id)`, then `join(invitation, { limit, approval: id })`; with an API key, `join` sends it.
