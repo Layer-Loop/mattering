@@ -115,6 +115,18 @@ Before a company's agent joins a negotiation, a person at the company approves w
 
 The approver sees the limit, in the console; the other side never does. A company with no policy is unaffected, and joining with only an invitation works as before. In the SDK: `mattering.approvals.request(invitation, { limit })`, `approvals.wait(id)`, then `join(invitation, { limit, approval: id })`; with an API key, `join` sends it.
 
+### Decisions after bidding
+
+The same people approve what the organiser's agent decides after an auction: accepting a bid after no bid reached the reserve, confirming a provisional winner, or asking for a best-and-final round. Where the company's approval limits ask for it (the console's "Decisions after bidding need approval", `decisions` in the policy; by default, as approvals for joining), `POST /sessions/{id}/decision` with `accept` or `best-and-final` is not carried out at once:
+
+- The reply's `decision.awaitingApproval` gives the approval's id, what was asked, `approveBy` and `approvalUrl`, where a person approves it in the console (event `session.awaiting_approval`; the company's webhooks get `approval.requested`). The approver sees every bid.
+- The approval limits apply as to a limit: to the bid accepted, or to the new round's reserve. The company sells where the highest bid wins and buys where the lowest does. Within the automatic range it happens at once and is recorded; past a cap it is refused (`beyond-policy`).
+- Approved, the decision happens at once, and the session goes on as without approvals. Refused, or not approved by `approveBy`, nothing happens: `decision.notApproved` says so (event `session.decision_not_approved`), and the agent may ask for something else while the window lasts.
+- One decision waits at a time (`409`). `walk-away` needs no approval, and withdraws a decision waiting for one.
+- While one waits, the company's webhooks get `approval.reminder` half way through the decision window and 12 hours before it closes.
+
+Bidders see none of this: only that the organiser is deciding, and until when.
+
 ## Setting up (Mattering Cloud)
 
 A company's house terms, products and rule sets can be prepared through the API with a setup key, as drafts that a person approves in the console before they go live: `GET /house-terms`, `/products`, `/rules`, and `POST /drafts`, `/drafts/{id}/check`, `/drafts/{id}/submit`. The company's API key can't write drafts, and a setup key can't negotiate. In the SDK: `new Mattering({ setupKey }).setup`; from a repository: `mattering-setup pull` and `push`. All of it, with who can do what: [setting-up.md](setting-up.md).
