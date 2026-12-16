@@ -11,6 +11,7 @@ The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, r
   - **Acceptance when no bid wins:** the organiser may accept a valid bid (the best only, or any, as the terms say) until a beacon round, as a statement under the acceptance policy derived from the auction (`acceptancePolicy`, `acceptanceText`). The result marks it `acceptedAfterNoWinner`.
   - **Best and final:** `follows` names the auction continued and the bidders invited. Uninvited bids and bids worse than the bidder's own earlier bid are invalid; an invited bidder that does not bid again keeps its earlier bid (`carried`).
 - `verifyAuction` takes a fourth argument, `{ follows, acceptance }`, for that evidence. `discloseBids` also discloses a sealed reserve's file key.
+- The agreement record covers both: a bid accepted after no winner is agreed at the acceptance window's release, and checked with the acceptance evidence (`evidence.acceptance`); a best-and-final round's record names both rounds. `auctionAgreement` takes the same fourth argument ([agreement-record.md](docs/agreement-record.md)).
 - The witness service accepts version 5 policies.
 - Test vector `auction-v5.json`.
 

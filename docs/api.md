@@ -86,6 +86,16 @@ curl -s https://mattering.ai/api/v1/sessions/$ID/disclose -H "authorization: Bea
 curl -s https://mattering.ai/api/v1/sessions/$ID/result -H "authorization: Bearer $MATTERING_KEY"
 ```
 
+### A private reserve, and deciding after no winner
+
+For a tender, where the organiser is buying, `terms.reserveVisibility: "private"` keeps the reserve's amount from the bidders: they know there is one. It is sealed to the organiser in the round's policy (auction policy version 5), so it can't change once bidding opens, and anyone with the file keys can check the result against it. It needs `confidentiality: "organiser"`.
+
+With `terms.decisionDays` (1 to 30), no bid reaching the reserve doesn't end the auction. The session becomes `deciding` (event `session.no_deal`), every valid bid is binding until `decision.decideBy`, and the organiser chooses with `POST /sessions/{id}/decision`:
+
+- `{ "choice": "accept" }`, or `"participant"` for a bid other than the best. The deal stands at once (phase `accepted`, event `session.accepted`). The agreement record follows when the window closes, as the acceptance's proof completes then.
+- `{ "choice": "best-and-final", "bidders": [...], "reserve": 345000 }`: one more sealed round for the bidders named (by default, all with a valid bid; event `session.best_and_final`). They learn only that no bid was within the reserve. A bid worse than the bidder's own before is refused, and an invited bidder that doesn't bid keeps its bid.
+- `{ "choice": "walk-away" }`: no winner. Not deciding in time is the same.
+
 The result gives the outcome, the receipt (with each round's evidence on the public log) and the file keys. Anyone you hand them to can check the result with `verifyAuction` and `bidOpenerWithFileKeys`, or `mattering check-demo`. A funder sees the winner and its own bid; an outsider sees neither.
 
 ## Approvals (Mattering Cloud)
@@ -132,7 +142,7 @@ curl -s https://mattering.ai/api/v1/webhooks -H "authorization: Bearer $MATTERIN
 
 The reply's `secret` is shown once. Each delivery is a POST of one event, with `Mattering-Signature: t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<body>` under the secret; `verifyDelivery` in `@mattering/platform/hosted` checks it. A failed delivery is retried with backoff, up to eight times, in order.
 
-Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`, `agreement.accepted`; the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`; and its setup changes: `draft.submitted` and `draft.decided`.
+Events: `session.created`, `participant.joined`, `round.opened`, `bid.sealed` (who, not how much), `round.closed`, `round.released`, `round.result`, `session.finished`, `session.cancelled`, `session.expired`, `session.no_deal`, `session.accepted`, `session.best_and_final`, `agreement.accepted`; the company's approvals (Mattering Cloud): `approval.requested` and `approval.decided`; and its setup changes: `draft.submitted` and `draft.decided`.
 
 `session.finished` says whether there was a deal (`data.deal`, with the round, or the auction's winner), so a workflow can branch on the event alone, and carries the agreement record's hash (`data.agreement`) where one was issued. No delivery carries an amount, a limit or a term sheet, as deliveries may pass through others' systems: read them with the key (`GET /sessions/{id}/result`, `GET /approvals/{id}`).
 

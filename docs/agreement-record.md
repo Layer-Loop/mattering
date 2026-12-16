@@ -80,7 +80,7 @@ A JSON object, read strictly: unknown fields are refused, as for term sheets, si
 | `parties[].organisation` | `{ key, name, domain?, check? }`: the organisation key and name from the mandate. With a domain, `check` is `{ foundIn: "well-known" \| "dns", at }`: the platform's record of the domain check. |
 | `parties[].authority` | `within`, `beyond` or `undisclosed`, as protocol section 10 judges it, and only what the issuer could judge: server-sealed sessions say within or beyond, client-sealed sessions undisclosed (decision D5). |
 | `agreedAt.round` | The round number, counting from 1. |
-| `agreedAt.beaconRound` | The release round that opened the deciding offers or bids. |
+| `agreedAt.beaconRound` | The release round that opened the deciding offers or bids. For an auction whose organiser accepted a bid after no winner (policy version 5), the acceptance window's release round, `acceptance.untilRound + 1`, when the proof of the acceptance is complete. |
 | `agreedAt.time` | That round's scheduled time, as an ISO 8601 UTC timestamp, derived from the beacon's published schedule. |
 | `rules` | Optional. One `{ by: "seller" \| "buyer", hash }` per side that turned it on: the hash of the rule set version that set that side's range and limits. Only a hash: the rules stay private. Off by default; a side turns it on for itself (decision D6). |
 | `references` | Optional. Up to 10 of the parties' own references, such as a purchase order or a product identifier: `{ by: <role>, kind, id }`. They're the party's own words, not checked. |
@@ -99,7 +99,10 @@ A JSON object, read strictly: unknown fields are refused, as for term sheets, si
 
 An auction's record names the organiser and the winner, and the winning amount as `price.price`. It names no other bidder, and carries no losing bid. Auctions have no priced options yet, so `terms.choices` and the price breakdown are absent.
 
-An auction without a winner, including one whose reserve wasn't met, has no agreement record.
+An auction without a winner, including one whose reserve wasn't met, has no agreement record. Under auction policy version 5 ([protocol.md section 7.2](protocol.md)) two cases have one:
+
+- **A bid accepted after no winner.** The record is that bid's, agreed at the acceptance window's release (`agreedAt.beaconRound` is `untilRound + 1`). Checking it needs the acceptance policy's evidence as well, `evidence.acceptance`: at level 2 the organiser's statement must be in it, and at level 3 the auction is re-judged with it.
+- **A best-and-final round.** `session.rounds` names the auction it follows, then its own policy; `agreedAt.round` is 2. The evidence has both rounds, and at level 3 the second is judged with the first, as `follows` requires.
 
 ## 5. Who issues a record, and when
 

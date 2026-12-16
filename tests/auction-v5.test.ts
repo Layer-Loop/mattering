@@ -26,6 +26,8 @@ import {
 } from "@mattering/core";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo, prepareSealedReserve, type RecipientKeys } from "@mattering/core/recipients";
 import { TestBeacon, TestClock } from "@mattering/core/testing";
+import { auctionAgreement, signAgreement, verifyAgreement } from "@mattering/core/agreement";
+import { TERM_SHEET_FORMAT, termSheetHash, type TermSheet } from "@mattering/core";
 import { WitnessService, memoryStore } from "@mattering/witness";
 
 const beacon = new TestBeacon("2b7e151628aed2a6abf7158809cf4f3c2b7e151628aed2a6abf7158809cf4f3c");
@@ -243,6 +245,51 @@ test("auction v5: best and final keeps or improves each invited bid, and nobody 
   const alone = await verifyAuction(inputs, verifier, bidOpenerAs(organiser.identity));
   assert.equal(alone.ok, false);
   assert.match(JSON.stringify(alone.checks), /followed-auction-supplied/);
+});
+
+test("auction v5: the agreement record of an accepted bid, and of a best-and-final round, checks against the evidence", async () => {
+  const sheet: TermSheet = { format: TERM_SHEET_FORMAT, title: "Larkfield Rise phase 2: building materials" };
+  const issuer = generateKeyPair();
+  const details = (sessionId: string) => ({ sessionId, labels: { organiser: "Elmbrook Homes", winner: "Brannock & Vale" }, issuer: { key: issuer.publicKey, name: "test" } });
+
+  // Accepted after no winner: agreed when the window's statements open, and only with the acceptance as evidence.
+  const organiser = await generateRecipientKeys();
+  const organiserKeys = generateKeyPair();
+  const witness = new Witness();
+  const p = await policy(witness, organiser, { sealed: 340_000, termSheet: termSheetHash(sheet), acceptance: { organiser: organiserKeys.publicKey, untilRound: UNTIL, which: "any" } });
+  const [halden, brannock] = [generateKeyPair(), generateKeyPair()];
+  const inputs = await run(p, witness, [[halden, 352_000], [brannock, 347_000]]);
+  const first = await verifyAuction(inputs, verifier, bidOpenerAs(organiser.identity));
+  const window = acceptancePolicy(p, witness.size);
+  const statement = await prepareStatement(window, acceptanceText(p, first.bids.find((b) => b.submitter === brannock.publicKey)!.envelopeId), organiserKeys);
+  witness.submit(statement.submission);
+  const closing = witness.close(statementPolicyHash(window), beacon.info, beacon.release(UNTIL));
+  const acceptance: StatementInputs = { policy: window, entries: witness.entries().slice(window.logFrom), prefix: witness.prefix(window.logFrom), closing, envelopes: new Map([[statement.submission.envelopeId, statement.envelope]]), release: beacon.release(UNTIL + 1) };
+  await assert.rejects(auctionAgreement(inputs, sheet, bidOpenerAs(organiser.identity), verifier, details(p.auctionId)), /no winner/);
+  const record = signAgreement(await auctionAgreement(inputs, sheet, bidOpenerAs(organiser.identity), verifier, details(p.auctionId), { acceptance }), issuer);
+  assert.deepEqual([record.price.price, record.agreedAt.beaconRound, record.session.rounds.length], [347_000, UNTIL + 1, 1]);
+  const fileKeys = await discloseBids(inputs, organiser.identity, verifier);
+  const checked = await verifyAgreement(record, { verifier, evidence: { rounds: [inputs], fileKeys, acceptance } });
+  assert.deepEqual([checked.ok, checked.level, checked.problem], [true, 3, undefined]);
+  const without = await verifyAgreement(record, { verifier, evidence: { rounds: [inputs], fileKeys } });
+  assert.equal(without.ok, false);
+  assert.match(without.problem!, /^acceptance/);
+
+  // Best and final: the record names both rounds, and is judged with the first.
+  const w2 = new Witness();
+  const firstPolicy = await policy(w2, organiser, { sealed: 340_000, termSheet: termSheetHash(sheet) });
+  const firstInputs = await run(firstPolicy, w2, [[halden, 352_000], [brannock, 347_000]]);
+  const firstResult = await verifyAuction(firstInputs, verifier, bidOpenerAs(organiser.identity));
+  const second = await policy(w2, organiser, { sealed: 348_000, termSheet: termSheetHash(sheet), follows: { policyHash: policyHash(firstPolicy), bidders: [halden.publicKey, brannock.publicKey].sort() } });
+  const secondInputs = await run(second, w2, [[halden, 351_000]]);
+  const follows = { policy: firstPolicy, result: firstResult };
+  const final = signAgreement(await auctionAgreement(secondInputs, sheet, bidOpenerAs(organiser.identity), verifier, details(second.auctionId), { follows }), issuer);
+  assert.deepEqual([final.price.price, final.session.rounds, final.agreedAt.round], [347_000, [policyHash(firstPolicy), policyHash(second)], 2], "Brannock's first bid stands and wins");
+  const keys = { ...(await discloseBids(firstInputs, organiser.identity, verifier)), ...(await discloseBids(secondInputs, organiser.identity, verifier)) };
+  const finalChecked = await verifyAgreement(final, { verifier, evidence: { rounds: [firstInputs, secondInputs], fileKeys: keys } });
+  assert.deepEqual([finalChecked.ok, finalChecked.level, finalChecked.problem], [true, 3, undefined]);
+  const oneRound = await verifyAgreement(final, { verifier, evidence: { rounds: [secondInputs], fileKeys: keys } });
+  assert.match(oneRound.problem!, /^rounds/);
 });
 
 test("auction v5: the witness service takes the new format", async () => {
