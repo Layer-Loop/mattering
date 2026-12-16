@@ -279,7 +279,7 @@ The result reports `reserveMet`, and the amount only to a judge that opened the 
 **The organiser's acceptance.** `organiser` is an Ed25519 key used for nothing else, `untilRound` a beacon round after the release round, `which` is `"best"` or `"any"`, and `confirm`, if present, is `true`. The organiser may accept a valid bid until `untilRound`:
 
 - **When no bid wins** because the reserve was not met, an acceptance makes a deal at the bid accepted (the best one only, under `"best"`). Every valid bid is binding until `untilRound`.
-- **With `confirm`,** a winning bid is a conditional award: it is final only once the organiser accepts that bid in the window, and it lapses otherwise. Until then the result names it `provisional`, with no `winner`. Accepting any other bid does not confirm it.
+- **With `confirm`,** a winning bid is a conditional award: it is final only once the organiser accepts that bid in the window, and it lapses otherwise. Until then the result names it `provisional`, with no `winner`. Accepting any other bid does not confirm it, so only the winning bid is binding until `untilRound`; every other bid is released at the opening.
 
 To accept bid *B*, the organiser logs any submission signed with `organiser` under *B*'s **acceptance policy**, a statement policy (section 8) derived from the auction and *B* so that none of its terms can be chosen later:
 
