@@ -11,8 +11,7 @@
  * re-judged (the deciding round, opened, gives the same price).
  */
 import { bytesToHex } from "@noble/hashes/utils";
-import { AUCTION_POLICY_FORMAT_V5, type AnyAuctionPolicy, type AuctionExtras, type AuctionInputs, type AuctionPolicyV5, type AuctionResult, type BidOpener, policyHash as auctionPolicyHash, verifyAuction } from "./auction.ts";
-import { verifyStatements, type StatementInputs } from "./statement.ts";
+import { AUCTION_POLICY_FORMAT_V5, acceptanceInProof, type AcceptanceProof, type AnyAuctionPolicy, type AuctionExtras, type AuctionInputs, type AuctionPolicyV5, type AuctionResult, type BidOpener, policyHash as auctionPolicyHash, verifyAuction } from "./auction.ts";
 import { isLowerHex, timeOfRound, type BeaconInfo } from "./beacon.ts";
 import { canonicalBytes, hashCanonical } from "./canonical.ts";
 import { MatteringError } from "./errors.ts";
@@ -381,10 +380,11 @@ export async function negotiationAgreement(steps: readonly StepInputs[], sheet: 
  * or unit (version 4 policies do), or there is no winner.
  */
 /**
- * The record of an auction's deal. For version 5, `extras` carries the
+ * The record of an auction's deal. For version 5, `evidence` carries the
  * auction a best-and-final round follows (its policy hash becomes round 1 of
- * the record) and the evidence of an acceptance after no winner (the record is
- * then agreed at the acceptance policy's release, when its proof is complete).
+ * the record) and the proof of the organiser's acceptance: of a bid after no
+ * winner, or confirming the winner. The record is then agreed at the round by
+ * which the acceptance was proven.
  */
 export async function auctionAgreement(inputs: AuctionInputs, sheet: TermSheet, opener: BidOpener, verifier: VerifierPolicy, details: AgreementDetails, evidence: AuctionExtras = {}): Promise<AgreementBody> {
   const policy = inputs.policy;
@@ -414,9 +414,9 @@ function auctionRounds(policy: AnyAuctionPolicy): string[] {
   return follows ? [follows.policyHash, auctionPolicyHash(policy)] : [auctionPolicyHash(policy)];
 }
 
-/** When the deal is proven: the release, or, for an acceptance after no winner, the acceptance policy's release. */
-function agreedRound(policy: AnyAuctionPolicy, result: Pick<AuctionResult, "acceptedAfterNoWinner">): number {
-  return result.acceptedAfterNoWinner && policy.format === AUCTION_POLICY_FORMAT_V5 ? policy.acceptance!.untilRound + 1 : policy.releaseRound;
+/** When the deal is proven: the release, or, when the organiser accepted a bid, the round by which its acceptance was proven. */
+function agreedRound(policy: AnyAuctionPolicy, result: Pick<AuctionResult, "acceptedAfterNoWinner" | "confirmed" | "acceptance">): number {
+  return (result.acceptedAfterNoWinner || result.confirmed) && result.acceptance?.round !== undefined ? result.acceptance.round : policy.releaseRound;
 }
 
 // --- checking a record ---------------------------------------------------------------------
@@ -427,8 +427,8 @@ export interface AgreementEvidence {
   rounds: readonly unknown[];
   /** The file keys of the deciding round's offers or bids, by envelope id: what level 3 needs (the audit pack). */
   fileKeys?: Readonly<Record<string, string>>;
-  /** Auctions accepted after no winner (policy version 5): the acceptance policy's evidence. */
-  acceptance?: StatementInputs;
+  /** Auctions whose organiser accepted a bid (policy version 5): the proof of its acceptance. */
+  acceptance?: AcceptanceProof;
 }
 
 export interface AgreementVerification {
@@ -578,15 +578,17 @@ async function auctionConsistent(record: AgreementRecord, evidence: AgreementEvi
   const winner = record.parties.find((q) => q.role === "winner")!;
   const bid = evidence.rounds.some((round) => (round as AuctionInputs).entries.some((e) => "submitter" in e && e.submitter === winner.signer && e.policyHash === auctionPolicyHash((round as AuctionInputs).policy)));
   if (!add("winner-bid", bid, "the winner's key has no bid on time in the evidence")) return false;
-  // Agreed at the release, or, when the organiser accepted after no winner, once the acceptance window had closed.
-  const accepted = v5?.acceptance && record.agreedAt.beaconRound === v5.acceptance.untilRound + 1;
-  if (accepted) {
-    const window = evidence.acceptance;
-    const statements = window ? await verifyStatements(window, verifier) : undefined;
-    const signed = statements?.ok && statements.statements.some((s) => s.author === v5.acceptance!.organiser && s.status === "valid");
-    if (!add("acceptance", !!signed, "the record is agreed by acceptance, but the evidence has no acceptance by the organiser")) return false;
+  // Agreed at the release, or, when the organiser accepted a bid (after no winner, or confirming the winner), by the
+  // round its acceptance was proven: the acceptance must name the winner's bid.
+  let at = last.releaseRound;
+  if (v5?.acceptance && (v5.acceptance.confirm || record.agreedAt.beaconRound !== last.releaseRound)) {
+    const found = evidence.acceptance ? acceptanceInProof(v5, evidence.rounds.at(-1) as AuctionInputs, evidence.acceptance) : undefined;
+    const named = found && "envelopeId" in found ? found : undefined;
+    const winners = evidence.rounds.flatMap((round) => (round as AuctionInputs).entries.filter((e) => "submitter" in e && e.submitter === winner.signer).map((e) => (e as { envelopeId: string }).envelopeId));
+    const why = !found ? "the record rests on the organiser's acceptance, but the evidence has no proof of it" : "evidence" in found ? found.evidence : "invalid" in found ? found.invalid : "none" in found ? "the proof has no acceptance by the organiser" : "the acceptance names another bid than the winner's";
+    if (!add("acceptance", !!named && winners.includes(named.envelopeId), why)) return false;
+    at = named!.round;
   }
-  const at = accepted ? v5!.acceptance!.untilRound + 1 : last.releaseRound;
   return add("agreed-at", at === record.agreedAt.beaconRound && roundTime(last.beacon, at) === record.agreedAt.time, "the round's release is not the record's time");
 }
 

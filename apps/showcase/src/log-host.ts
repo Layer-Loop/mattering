@@ -56,6 +56,8 @@ export interface LogHost {
   evidence(hash: string): Promise<EvidenceBundle>;
   /** What a dishonest operator could produce for a released auction: the log rewritten with `shill` before the close. */
   forge(hash: string, shill: PreparedBid): Promise<Forgery>;
+  /** The log from `from` to its end, with a checkpoint cosigned by as many of the log's cosigners as answer now: proof of an acceptance. */
+  witnessedLog(from: number): Promise<{ entries: LogEntry[]; checkpoint: string }>;
   /** Do whatever the log has due. A remote log does its own. */
   tick(): Promise<void>;
   /** The witness's public HTTP interface, as served for this log. */
@@ -155,6 +157,10 @@ export class LocalLogHost implements LogHost {
     return this.service.phase(hash);
   }
 
+  witnessedLog(from: number): Promise<{ entries: LogEntry[]; checkpoint: string }> {
+    return this.service.witnessedLog(from, this.cosigners);
+  }
+
   async count(hash: string): Promise<number> {
     return this.service.count(hash);
   }
@@ -223,6 +229,7 @@ export async function handleLogHost(host: LogHost, method: string, path: string,
     const ok = (value: unknown): Reply => ({ status: 200, body: value });
     const [, , a, hash, what] = path.split("/");
     if (method === "GET" && a === "terms") return ok(await host.terms());
+    if (method === "GET" && a === "witnessed" && hash !== undefined) return ok(await host.witnessedLog(Number(hash)));
     if (a === "policies" && hash !== undefined) {
       if (method === "GET" && what === "phase") return ok(await host.phase(hash));
       if (method === "GET" && what === "count") return ok({ count: await host.count(hash) });
@@ -254,6 +261,7 @@ export class RemoteLogHost implements LogHost {
   submissions = (hash: string): Promise<Submission[]> => this.call(`/host/policies/${hash}/submissions`);
   evidence = (hash: string): Promise<EvidenceBundle> => this.call(`/policies/${hash}/evidence`);
   forge = (hash: string, shill: PreparedBid): Promise<Forgery> => this.call(`/host/policies/${hash}/forge`, shill);
+  witnessedLog = (from: number): Promise<{ entries: LogEntry[]; checkpoint: string }> => this.call(`/host/witnessed/${from}`);
   tick = async (): Promise<void> => {};
 
   async api(method: string, path: string, query: URLSearchParams, body: () => Promise<unknown>): Promise<Reply> {

@@ -86,15 +86,17 @@ curl -s https://mattering.ai/api/v1/sessions/$ID/disclose -H "authorization: Bea
 curl -s https://mattering.ai/api/v1/sessions/$ID/result -H "authorization: Bearer $MATTERING_KEY"
 ```
 
-### A private reserve, and deciding after no winner
+### A private reserve, deciding after no winner, and confirming the winner
 
 For a tender, where the organiser is buying, `terms.reserveVisibility: "private"` keeps the reserve's amount from the bidders: they know there is one. It is sealed to the organiser in the round's policy (auction policy version 5), so it can't change once bidding opens, and anyone with the file keys can check the result against it. It needs `confidentiality: "organiser"`.
 
 With `terms.decisionDays` (1 to 30), no bid reaching the reserve doesn't end the auction. The session becomes `deciding` (event `session.no_deal`), every valid bid is binding until `decision.decideBy`, and the organiser chooses with `POST /sessions/{id}/decision`:
 
-- `{ "choice": "accept" }`, or `"participant"` for a bid other than the best. The deal stands at once (phase `accepted`, event `session.accepted`). The agreement record follows when the window closes, as the acceptance's proof completes then.
+- `{ "choice": "accept" }`, or `"participant"` for a bid other than the best. The deal stands at once (phase `accepted`, event `session.accepted`), and so does its agreement record: the acceptance is proven as soon as the log is cosigned after it, usually within seconds.
 - `{ "choice": "best-and-final", "bidders": [...], "reserve": 345000 }`: one more sealed round for the bidders named (by default, all with a valid bid; event `session.best_and_final`). They learn only that no bid was within the reserve. A bid worse than the bidder's own before is refused, and an invited bidder that doesn't bid keeps its bid.
 - `{ "choice": "walk-away" }`: no winner. Not deciding in time is the same.
+
+With `terms.confirmationDays` (1 to 30), the award is subject to the organiser's confirmation, as the bidders are told with the terms. When bidding closes the session becomes `deciding` (event `session.awaiting_confirmation`, `decision.awaitingConfirmation` and, for the organiser, `decision.provisional`), and the winning bid is binding until `decision.decideBy`. `{ "choice": "accept" }` confirms it: the deal and its record stand at once. `{ "choice": "walk-away" }`, or not confirming in time, lets the award lapse: no winner. Only the winning bid can be confirmed. With `decisionDays` as well, one window serves both, the longer. No acceptance is taken in a window's last minute, so it can be cosigned in time.
 
 The result gives the outcome, the receipt (with each round's evidence on the public log) and the file keys. Anyone you hand them to can check the result with `verifyAuction` and `bidOpenerWithFileKeys`, or `mattering check-demo`. A funder sees the winner and its own bid; an outsider sees neither.
 

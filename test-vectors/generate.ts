@@ -66,7 +66,7 @@ import { acceptAgreement, agreementBody, agreementHash, negotiationAgreement, si
 import { fetchRelease } from "@mattering/core/drand-http";
 import { discloseStep, negotiationPolicyHash, prepareOffer, verifyNegotiationStep, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, fileKeyOf, generateRecipientKeys, prepareBidTo, prepareSealedReserve, sealTo } from "@mattering/core/recipients";
-import { AUCTION_POLICY_FORMAT_V5, acceptancePolicy, acceptanceText, prepareStatement, statementPolicyHash, type AuctionPolicyV5, type StatementInputs } from "@mattering/core";
+import { AUCTION_POLICY_FORMAT_V5, acceptancePolicy, acceptanceText, prepareStatement, type AcceptanceProof, type AuctionPolicyV5 } from "@mattering/core";
 import { TestBeacon, TestClock } from "@mattering/core/testing";
 import { WitnessService, memoryStore } from "@mattering/witness";
 
@@ -297,21 +297,19 @@ async function witnessWorld(name: string) {
   const evidence = (await service.evidence(policyHash(policy))) as unknown as AuctionInputs;
   const noWinner = await verifyAuction(evidence, testVerifier, bidOpenerAs(organiser.identity));
   if (!noWinner.ok || noWinner.reserveMet !== false) throw new Error(`the tender vector should have no winner: ${JSON.stringify(noWinner.checks)}`);
-  // The organiser accepts the best bid in the window the terms gave.
-  const window = acceptancePolicy(policy, service.size);
-  await service.registerPolicy(window);
+  // The organiser accepts the best bid in the window the terms gave: an entry under that bid's acceptance
+  // policy. The log is cosigned at once, which proves the acceptance without waiting for the window to close.
   const best = noWinner.bids.find((b) => b.submitter === merchants[1]!.publicKey)!;
+  const window = acceptancePolicy(policy, best.envelopeId, service.size);
+  await service.registerPolicy(window);
   const statement = await prepareStatement(window, acceptanceText(policy, best.envelopeId), organiserKey);
   await service.submit(statement.submission, statement.envelope);
-  clock.advanceTo(200);
-  await service.tick();
-  clock.advanceTo(201);
-  await service.tick();
-  const acceptance = (await service.evidence(statementPolicyHash(window))) as unknown as StatementInputs;
+  clock.advanceTo(150);
+  const acceptance: AcceptanceProof = { policy: window, ...(await service.witnessedLog(evidence.closing.size, [cosigner.vkey])) };
   const result = await verifyAuction(evidence, testVerifier, bidOpenerAs(organiser.identity), { acceptance });
   if (!result.ok || !result.acceptedAfterNoWinner) throw new Error(`the acceptance vector does not verify: ${JSON.stringify(result.checks)}`);
   const fileKeys = await discloseBids(evidence, organiser.identity, testVerifier);
-  write("auction-v5.json", "A tender under policy version 5: the lowest bid wins, the reserve of 340,000 GBP is sealed to the organiser (a commitment and an envelope in the policy), and the organiser may accept the best bid until round 200 if no bid wins. Both bids are above the reserve, so there is no winner; the organiser then accepts the best bid, 347,000, as a statement under the acceptance policy derived from the auction. With the organiser's identity or its file keys, and the acceptance evidence, the result is the accepted bid; without the acceptance evidence, no winner; without keys, the reserve and the bids are unresolved.", {
+  write("auction-v5.json", "A tender under policy version 5: the lowest bid wins, the reserve of 340,000 GBP is sealed to the organiser (a commitment and an envelope in the policy), and the organiser may accept the best bid until round 200 if no bid wins. Both bids are above the reserve, so there is no winner; the organiser then accepts the best bid, 347,000, with an entry in the log under that bid's acceptance policy, derived from the auction and the bid. The acceptance proof is the log after the auction's close, up to a checkpoint the cosigner cosigned at round 150. With the organiser's identity or its file keys, and the acceptance proof, the result is the accepted bid, proven by round 150; without the proof, no winner; without keys, the reserve and the bids are unresolved.", {
     beacon: "testBeacon",
     policyHash: policyHash(policy),
     organiser,

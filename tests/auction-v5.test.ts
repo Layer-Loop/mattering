@@ -7,21 +7,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   AUCTION_POLICY_FORMAT_V5,
+  COSIGNATURE_ED25519,
   MatteringError,
   Witness,
   acceptancePolicy,
   acceptanceText,
+  cosign,
+  formatVkey,
   generateKeyPair,
+  parseNote,
   policyHash,
   prepareStatement,
   statementPolicyHash,
   verifyAuction,
+  type AcceptanceProof,
   type AuctionInputs,
   type AuctionPolicyV5,
   type AuctionResult,
   type Envelope,
   type KeyPair,
-  type StatementInputs,
+  type StatementPolicy,
   type VerifierPolicy,
 } from "@mattering/core";
 import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, generateRecipientKeys, prepareBidTo, prepareSealedReserve, type RecipientKeys } from "@mattering/core/recipients";
@@ -35,6 +40,16 @@ const verifier: VerifierPolicy = { acceptedBeacons: [beacon.info] };
 const CLOSE = 500;
 const RELEASE = 510;
 const UNTIL = 600;
+// The test beacon's round r is at UNIX second r, so a cosignature at second t is seen by round t.
+const cosigner = { name: "cosigner.example", keys: generateKeyPair() };
+const COSIGNER = formatVkey({ name: cosigner.name, type: COSIGNATURE_ED25519, publicKey: cosigner.keys.publicKey });
+const withCosigner = { cosigners: [COSIGNER], cosignerThreshold: 1 };
+
+/** The witness's checkpoint of its log at `size`, cosigned at UNIX second `at`. */
+function cosigned(witness: Witness, size: number, at: number): string {
+  const note = witness.logCheckpoint(size);
+  return note + cosign(parseNote(note).text, cosigner.name, cosigner.keys.secretKey, at);
+}
 
 async function policy(witness: Witness, organiser: RecipientKeys, over: Partial<AuctionPolicyV5> & { sealed?: number } = {}): Promise<AuctionPolicyV5> {
   const { sealed, ...rest } = over;
@@ -72,7 +87,8 @@ async function run(p: AuctionPolicyV5, witness: Witness, bids: [KeyPair, number]
   }
   const closing = witness.close(policyHash(p), beacon.info, beacon.release(CLOSE));
   const prefix = p.logFrom > 0 ? { prefix: witness.prefix(p.logFrom) } : {};
-  return { policy: p, entries: witness.entries().slice(p.logFrom), ...prefix, closing, envelopes, release: beacon.release(RELEASE) };
+  const witnessed = p.cosignerThreshold > 0 ? { witnessed: { checkpoint: cosigned(witness, closing.size, CLOSE + 1), proof: [] } } : {};
+  return { policy: p, entries: witness.entries().slice(p.logFrom), ...prefix, closing, ...witnessed, envelopes, release: beacon.release(RELEASE) };
 }
 
 test("auction v5: a sealed reserve decides the winner, and nobody but the organiser learns it", async () => {
@@ -143,76 +159,113 @@ test("auction v5: malformed terms are refused", async () => {
   assert.doesNotThrow(() => policyHash({ ...p, acceptance: { organiser: organiserKey, untilRound: UNTIL, which: "any" }, follows: { policyHash: policyHash(p), bidders: [x!, y!] } }));
 });
 
-/** A tender nobody wins, with an acceptance window; returns what the organiser needs to accept. */
-async function noWinner(which: "best" | "any") {
+/**
+ * A tender with an acceptance window, cosigned by one cosigner: nobody wins
+ * unless `reserve` is set high enough. Returns what the organiser needs to
+ * accept, and to prove it.
+ */
+async function tender(which: "best" | "any", over: { confirm?: true; reserve?: number; termSheet?: string } = {}) {
   const organiser = await generateRecipientKeys();
   const organiserKeys = generateKeyPair();
   const witness = new Witness();
-  const p = await policy(witness, organiser, { sealed: 340_000, acceptance: { organiser: organiserKeys.publicKey, untilRound: UNTIL, which } });
+  const acceptance = { organiser: organiserKeys.publicKey, untilRound: UNTIL, which, ...(over.confirm ? { confirm: true as const } : {}) };
+  const p = await policy(witness, organiser, { sealed: over.reserve ?? 340_000, ...withCosigner, acceptance, ...(over.termSheet ? { termSheet: over.termSheet } : {}) });
   const [halden, brannock] = [generateKeyPair(), generateKeyPair()];
   const inputs = await run(p, witness, [[halden, 352_000], [brannock, 347_000]]);
   const first = await verifyAuction(inputs, verifier, bidOpenerAs(organiser.identity));
-  assert.equal(first.reserveMet, false);
-  assert.equal(first.winner, undefined);
-  const window = acceptancePolicy(p, witness.size);
-  const envelopes = new Map<string, Envelope>();
+  assert.equal(first.ok, true, JSON.stringify(first.checks));
+  const idOf = (bidder: KeyPair) => first.bids.find((b) => b.submitter === bidder.publicKey)!.envelopeId;
+  const windows = new Map<string, StatementPolicy>();
+  // Accepting a bid is any entry under that bid's acceptance policy, signed with the organiser's acceptance key.
   const accept = async (bidder: KeyPair, keys = organiserKeys) => {
-    const envelopeIdOf = first.bids.find((b) => b.submitter === bidder.publicKey)!.envelopeId;
-    const statement = await prepareStatement(window, acceptanceText(p, envelopeIdOf), keys);
-    witness.submit(statement.submission);
-    envelopes.set(statement.submission.envelopeId, statement.envelope);
+    const window = acceptancePolicy(p, idOf(bidder), witness.size);
+    windows.set(statementPolicyHash(window), window);
+    witness.submit((await prepareStatement(window, acceptanceText(p, idOf(bidder)), keys)).submission);
   };
-  const close = (): StatementInputs => {
-    const closing = witness.close(statementPolicyHash(window), beacon.info, beacon.release(UNTIL));
-    return { policy: window, entries: witness.entries().slice(window.logFrom), prefix: witness.prefix(window.logFrom), closing, envelopes, release: beacon.release(UNTIL + 1) };
+  /** The log since the auction closed, and a checkpoint of it cosigned at `at`. */
+  const proof = (at = UNTIL - 10): AcceptanceProof => {
+    const after = witness.entries().slice(inputs.closing.size);
+    const mine = after.find((e) => "submitter" in e && e.submitter === organiserKeys.publicKey) as { policyHash: string } | undefined;
+    const policyOf = (mine && windows.get(mine.policyHash)) ?? acceptancePolicy(p, idOf(brannock), inputs.closing.size);
+    return { policy: policyOf, entries: after, checkpoint: cosigned(witness, witness.size, at) };
   };
-  return { organiser, organiserKeys, witness, p, inputs, halden, brannock, accept, close };
+  return { organiser, organiserKeys, witness, p, inputs, first, halden, brannock, accept, proof };
 }
 
-test("auction v5: when no bid wins, the organiser may accept the best bid within the window", async () => {
-  const t = await noWinner("best");
+test("auction v5: when no bid wins, the organiser may accept the best bid, proven as soon as the log is cosigned", async () => {
+  const t = await tender("best");
+  assert.deepEqual([t.first.reserveMet, t.first.winner], [false, undefined]);
   await t.accept(t.brannock);
   await t.accept(t.halden); // a second acceptance does not count
-  const result = await verifyAuction(t.inputs, verifier, bidOpenerAs(t.organiser.identity), { acceptance: t.close() });
+  const result = await verifyAuction(t.inputs, verifier, bidOpenerAs(t.organiser.identity), { acceptance: t.proof(550) });
   assert.equal(result.ok, true, JSON.stringify(result.checks));
   assert.equal(result.acceptedAfterNoWinner, true);
   assert.deepEqual([result.winner?.submitter, result.winner?.amount], [t.brannock.publicKey, 347_000]);
   assert.equal(result.reserveMet, false, "the reserve was still not met: the record says so");
+  assert.equal(result.acceptance?.round, 550, "proven by the round the cosigner saw it, long before the window closes");
 });
 
 test("auction v5: only the bids the terms allow can be accepted", async () => {
-  const best = await noWinner("best");
+  const best = await tender("best");
   await best.accept(best.halden);
-  const refused = await verifyAuction(best.inputs, verifier, bidOpenerAs(best.organiser.identity), { acceptance: best.close() });
+  const refused = await verifyAuction(best.inputs, verifier, bidOpenerAs(best.organiser.identity), { acceptance: best.proof() });
   assert.equal(refused.ok, true);
   assert.equal(refused.winner, undefined);
   assert.equal(refused.acceptance?.status, "invalid");
   assert.match(refused.acceptance?.reason ?? "", /only the best/);
 
-  const any = await noWinner("any");
+  const any = await tender("any");
   await any.accept(any.halden);
-  const accepted = await verifyAuction(any.inputs, verifier, bidOpenerAs(any.organiser.identity), { acceptance: any.close() });
+  const accepted = await verifyAuction(any.inputs, verifier, bidOpenerAs(any.organiser.identity), { acceptance: any.proof() });
   assert.deepEqual([accepted.winner?.submitter, accepted.winner?.amount], [any.halden.publicKey, 352_000]);
 });
 
-test("auction v5: an acceptance by anyone else, or after the window, counts for nothing", async () => {
-  const t = await noWinner("best");
+test("auction v5: an acceptance by anyone else, cosigned too late, or on a forged log, counts for nothing", async () => {
+  const t = await tender("best");
   await t.accept(t.brannock, generateKeyPair());
-  const byStranger = await verifyAuction(t.inputs, verifier, bidOpenerAs(t.organiser.identity), { acceptance: t.close() });
+  const byStranger = await verifyAuction(t.inputs, verifier, bidOpenerAs(t.organiser.identity), { acceptance: t.proof() });
   assert.equal(byStranger.acceptance?.status, "none");
   assert.equal(byStranger.winner, undefined);
 
-  const late = await noWinner("best");
-  const evidence = late.close();
-  await assert.rejects(late.accept(late.brannock), /closed; the submission is late/, "the witness refuses it once the window has closed");
-  const result = await verifyAuction(late.inputs, verifier, bidOpenerAs(late.organiser.identity), { acceptance: evidence });
-  assert.equal(result.winner, undefined);
+  const late = await tender("best");
+  await late.accept(late.brannock);
+  const tooLate = await verifyAuction(late.inputs, verifier, bidOpenerAs(late.organiser.identity), { acceptance: late.proof(UNTIL) });
+  assert.equal(tooLate.ok, false);
+  assert.match(JSON.stringify(tooLate.checks), /0 cosignature\(s\) before the window closed/);
 
-  // Evidence of some other statement policy is not an acceptance window for this auction.
-  const forged = { ...evidence, policy: { ...evidence.policy, closeRound: UNTIL + 50, releaseRound: UNTIL + 51 } };
-  const wrong = await verifyAuction(late.inputs, verifier, bidOpenerAs(late.organiser.identity), { acceptance: forged as StatementInputs });
+  // A log with another acceptance in place of the one logged is not the log the checkpoint signs.
+  const proof = late.proof();
+  const halden = acceptancePolicy(late.p, late.first.bids.find((x) => x.submitter === late.halden.publicKey)!.envelopeId, late.inputs.closing.size);
+  const swapped = (await prepareStatement(halden, "accepted", late.organiserKeys)).submission;
+  const forged = { ...proof, policy: halden, entries: [swapped] };
+  const wrong = await verifyAuction(late.inputs, verifier, bidOpenerAs(late.organiser.identity), { acceptance: forged });
   assert.equal(wrong.ok, false);
-  assert.match(JSON.stringify(wrong.checks), /not this auction's acceptance policy/);
+  assert.match(JSON.stringify(wrong.checks), /not the one the checkpoint signs/);
+
+  // The organiser's first entry must be under an acceptance policy of this auction.
+  const other = await tender("best");
+  const stray = await prepareStatement({ ...acceptancePolicy(other.p, other.first.bids[0]!.envelopeId, other.witness.size), topic: "something else" }, "hello", other.organiserKeys);
+  other.witness.submit(stray.submission);
+  await other.accept(other.brannock);
+  const p2 = other.proof();
+  const strayFirst = await verifyAuction(other.inputs, verifier, bidOpenerAs(other.organiser.identity), { acceptance: { ...p2, policy: { ...p2.policy, topic: "something else" } } });
+  assert.equal(strayFirst.acceptance?.status, "invalid");
+  assert.equal(strayFirst.winner, undefined);
+});
+
+test("auction v5: with confirm, a winning bid is final only once the organiser accepts it", async () => {
+  const t = await tender("best", { confirm: true, reserve: 350_000 });
+  assert.deepEqual([t.first.reserveMet, t.first.winner, t.first.provisional?.submitter], [true, undefined, t.brannock.publicKey], "awarded subject to confirmation");
+  await t.accept(t.brannock);
+  const confirmed = await verifyAuction(t.inputs, verifier, bidOpenerAs(t.organiser.identity), { acceptance: t.proof(530) });
+  assert.equal(confirmed.ok, true, JSON.stringify(confirmed.checks));
+  assert.deepEqual([confirmed.confirmed, confirmed.winner?.submitter, confirmed.acceptance?.round], [true, t.brannock.publicKey, 530]);
+
+  // Accepting another bid does not confirm the winner; the award lapses.
+  const other = await tender("any", { confirm: true, reserve: 350_000 });
+  await other.accept(other.halden);
+  const lapsed = await verifyAuction(other.inputs, verifier, bidOpenerAs(other.organiser.identity), { acceptance: other.proof() });
+  assert.deepEqual([lapsed.ok, lapsed.winner, lapsed.confirmed, lapsed.acceptance?.status], [true, undefined, undefined, "invalid"]);
 });
 
 test("auction v5: best and final keeps or improves each invited bid, and nobody else may bid", async () => {
@@ -252,22 +305,16 @@ test("auction v5: the agreement record of an accepted bid, and of a best-and-fin
   const issuer = generateKeyPair();
   const details = (sessionId: string) => ({ sessionId, labels: { organiser: "Elmbrook Homes", winner: "Brannock & Vale" }, issuer: { key: issuer.publicKey, name: "test" } });
 
-  // Accepted after no winner: agreed when the window's statements open, and only with the acceptance as evidence.
-  const organiser = await generateRecipientKeys();
-  const organiserKeys = generateKeyPair();
-  const witness = new Witness();
-  const p = await policy(witness, organiser, { sealed: 340_000, termSheet: termSheetHash(sheet), acceptance: { organiser: organiserKeys.publicKey, untilRound: UNTIL, which: "any" } });
-  const [halden, brannock] = [generateKeyPair(), generateKeyPair()];
-  const inputs = await run(p, witness, [[halden, 352_000], [brannock, 347_000]]);
-  const first = await verifyAuction(inputs, verifier, bidOpenerAs(organiser.identity));
-  const window = acceptancePolicy(p, witness.size);
-  const statement = await prepareStatement(window, acceptanceText(p, first.bids.find((b) => b.submitter === brannock.publicKey)!.envelopeId), organiserKeys);
-  witness.submit(statement.submission);
-  const closing = witness.close(statementPolicyHash(window), beacon.info, beacon.release(UNTIL));
-  const acceptance: StatementInputs = { policy: window, entries: witness.entries().slice(window.logFrom), prefix: witness.prefix(window.logFrom), closing, envelopes: new Map([[statement.submission.envelopeId, statement.envelope]]), release: beacon.release(UNTIL + 1) };
-  await assert.rejects(auctionAgreement(inputs, sheet, bidOpenerAs(organiser.identity), verifier, details(p.auctionId)), /no winner/);
-  const record = signAgreement(await auctionAgreement(inputs, sheet, bidOpenerAs(organiser.identity), verifier, details(p.auctionId), { acceptance }), issuer);
-  assert.deepEqual([record.price.price, record.agreedAt.beaconRound, record.session.rounds.length], [347_000, UNTIL + 1, 1]);
+  // Accepted after no winner: agreed by the round the acceptance was cosigned, and only with its proof as evidence.
+  const t = await tender("any", { termSheet: termSheetHash(sheet) });
+  const organiser = t.organiser;
+  const [halden, brannock] = [t.halden, t.brannock];
+  await t.accept(brannock);
+  const acceptance = t.proof(560);
+  const inputs = t.inputs;
+  await assert.rejects(auctionAgreement(inputs, sheet, bidOpenerAs(organiser.identity), verifier, details(t.p.auctionId)), /no winner/);
+  const record = signAgreement(await auctionAgreement(inputs, sheet, bidOpenerAs(organiser.identity), verifier, details(t.p.auctionId), { acceptance }), issuer);
+  assert.deepEqual([record.price.price, record.agreedAt.beaconRound, record.session.rounds.length], [347_000, 560, 1]);
   const fileKeys = await discloseBids(inputs, organiser.identity, verifier);
   const checked = await verifyAgreement(record, { verifier, evidence: { rounds: [inputs], fileKeys, acceptance } });
   assert.deepEqual([checked.ok, checked.level, checked.problem], [true, 3, undefined]);
@@ -312,4 +359,34 @@ test("auction v5: the witness service takes the new format", async () => {
   const result = await verifyAuction(evidence, verifier, bidOpenerAs(organiser.identity));
   assert.equal(result.ok, true, JSON.stringify(result.checks));
   assert.deepEqual([result.winner?.amount, result.reserveMet], [309_500, true]);
+});
+
+test("auction v5: the witness service serves the log since a close, with a checkpoint, as an acceptance proof", async () => {
+  const clock = new TestClock(beacon, 10);
+  const service = await WitnessService.open({ store: memoryStore(), source: clock.source(), origin: "confirm.example/log" });
+  const organiser = await generateRecipientKeys();
+  const organiserKeys = generateKeyPair();
+  const terms = { beacon: beacon.info, closeRound: 100, releaseRound: 110, witness: service.publicKey, origin: service.origin, logFrom: service.size, cosigners: [], cosignerThreshold: 0 };
+  const p: AuctionPolicyV5 = { format: AUCTION_POLICY_FORMAT_V5, auctionId: "svc-confirm", unit: "GBP", ...terms, minBid: 250_000, maxBid: 400_000, rule: "lowest-bid", recipients: [organiser.recipient], tieBreak: "release-round-signature", acceptance: { organiser: organiserKeys.publicKey, untilRound: 200, which: "best", confirm: true } };
+  const { policyHash: hash } = await service.registerPolicy(p);
+  const bid = await prepareBidTo(p, 309_500, generateKeyPair());
+  await service.submit(bid.submission, bid.envelope);
+  clock.advanceTo(100);
+  await service.tick();
+  clock.advanceTo(110);
+  await service.tick();
+  const evidence = (await service.evidence(hash)) as unknown as AuctionInputs;
+  const provisional = await verifyAuction(evidence, verifier, bidOpenerAs(organiser.identity));
+  assert.deepEqual([provisional.winner, provisional.provisional?.amount], [undefined, 309_500]);
+
+  const window = acceptancePolicy(p, bid.submission.envelopeId, service.size);
+  await service.registerPolicy(window);
+  const statement = await prepareStatement(window, acceptanceText(p, bid.submission.envelopeId), organiserKeys);
+  await service.submit(statement.submission, statement.envelope);
+  const acceptance: AcceptanceProof = { policy: window, ...(await service.witnessedLog(evidence.closing.size, [])) };
+  assert.equal(acceptance.entries.length, 1);
+  const confirmed = await verifyAuction(evidence, verifier, bidOpenerAs(organiser.identity), { acceptance });
+  assert.equal(confirmed.ok, true, JSON.stringify(confirmed.checks));
+  assert.deepEqual([confirmed.confirmed, confirmed.winner?.amount, confirmed.acceptance?.round], [true, 309_500, 110], "with no cosigners, proven at the release");
+  await assert.rejects(service.witnessedLog(service.size + 1, []), /a size the log has reached/);
 });

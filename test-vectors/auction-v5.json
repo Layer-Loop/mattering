@@ -1,15 +1,15 @@
 {
-  "description": "A tender under policy version 5: the lowest bid wins, the reserve of 340,000 GBP is sealed to the organiser (a commitment and an envelope in the policy), and the organiser may accept the best bid until round 200 if no bid wins. Both bids are above the reserve, so there is no winner; the organiser then accepts the best bid, 347,000, as a statement under the acceptance policy derived from the auction. With the organiser's identity or its file keys, and the acceptance evidence, the result is the accepted bid; without the acceptance evidence, no winner; without keys, the reserve and the bids are unresolved.",
+  "description": "A tender under policy version 5: the lowest bid wins, the reserve of 340,000 GBP is sealed to the organiser (a commitment and an envelope in the policy), and the organiser may accept the best bid until round 200 if no bid wins. Both bids are above the reserve, so there is no winner; the organiser then accepts the best bid, 347,000, with an entry in the log under that bid's acceptance policy, derived from the auction and the bid. The acceptance proof is the log after the auction's close, up to a checkpoint the cosigner cosigned at round 150. With the organiser's identity or its file keys, and the acceptance proof, the result is the accepted bid, proven by round 150; without the proof, no winner; without keys, the reserve and the bids are unresolved.",
   "vectors": {
     "beacon": "testBeacon",
-    "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
+    "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
     "organiser": {
-      "identity": "AGE-SECRET-KEY-14XJ69Q9T2CYG37RZWQ8P4C0PH7YYX33TY0NM7KKF22A9M335QETQ5JAPLG",
-      "recipient": "age1m2ggnalecsucjqaeaa6zajlfxpt8ds848wxtetl3zwjwsnlngvas7ntzys"
+      "identity": "AGE-SECRET-KEY-1SG4EMWNMQSN5PYWPFSNWH3SMDSLAZ3N0DK8XYQ3FT998UERUWNVQLNGGJX",
+      "recipient": "age1jnq5dczf5u7d2pmnn3accl7vrxwaz9jnxurgsx2z8mgnsaek9apqgkqs2d"
     },
     "reserveOpening": {
       "amount": 340000,
-      "blinding": "02572f20d7e20edb9cad1bb7261c4479ccc39fad55e8073683717b03e44ef5e2"
+      "blinding": "0df4324b174d5d8b9d269ee8d60396f461e507db69c03622069254e75f1b1d4c"
     },
     "evidence": {
       "policy": {
@@ -36,7 +36,7 @@
         "maxBid": 400000,
         "rule": "lowest-bid",
         "recipients": [
-          "age1m2ggnalecsucjqaeaa6zajlfxpt8ds848wxtetl3zwjwsnlngvas7ntzys"
+          "age1jnq5dczf5u7d2pmnn3accl7vrxwaz9jnxurgsx2z8mgnsaek9apqgkqs2d"
         ],
         "tieBreak": "release-round-signature",
         "acceptance": {
@@ -45,7 +45,7 @@
           "which": "best"
         },
         "sealedReserve": {
-          "commitment": "b64b1a8744f6ce5bf7f74e501172a1d6afcfb9e3a2d9ea99cb31a0adf5a5192b",
+          "commitment": "26755e8cd5a46c48a04fae9e4a6df4e420b66456189063373f7147a051d08a7f",
           "envelope": {
             "format": "mattering.envelope/2",
             "beacon": {
@@ -61,33 +61,33 @@
               "auctionId": "test-vector-larkfield-rise-phase-2"
             },
             "recipients": [
-              "age1m2ggnalecsucjqaeaa6zajlfxpt8ds848wxtetl3zwjwsnlngvas7ntzys"
+              "age1jnq5dczf5u7d2pmnn3accl7vrxwaz9jnxurgsx2z8mgnsaek9apqgkqs2d"
             ],
-            "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCmlJUlMxZDN1WlFwRmlodGRKZmRxZTM0YW1VUXdQb3dVd2hOeTdnZGN1dGpa\naCtvVitsTVQvaldBZS9STzVGeXcKREVMd3BmS0lpMTIyd2RJblVpa01hYlhuUCtV\nYkZtdlNkUnA4Z3lHQnBubFlHdTNLbFF5dHNPak1ueVBEWFNQaApHaXdSOTY5NzBO\neGhqNmpMWVRKeUUrTURvdG1qeEpRb0dXSnNVWU1wQ25vCi0tLSBidGdwTHJXTnVK\nVHNicFpKdVlKWHcyYlpic1pkOGJucDJKNG1LMGVpVWM4CoMFydmWZ7uCOf/bwAtW\nKayVvDpcSs+8+34MPJtIwjtg72hNAQgTk8JQ5vSy/hKsGY730bbSzLrniCPHYsfZ\nALRUKVreVXiUwpIipWpFLcCf5Gm/cZbRhfVjDyeCXezX9NQM76mVnGQaKkDdVPI8\nSF8a9SnF04+2zU1wvqhH9uSEopeT2Ond+c3Kegbm5e/j3qyhToYS82AE1VPd4mGa\n6VyU8hYa9xKFUGW+D6nxLp6UV4ABZFvA3/J69i/wb9POD4WZ3WjEW0Q8I0MTPonZ\nCyIYu+miFJosoNHDaNW8r2kE/JF/6AhlgWF2UIQ47etH39fS1wUJoHJvA/NqeJCH\nwDrQAWwrvEiUkywKELT877x6f1294FdbsnGNQrnB6wNQ3AFiS08kx6PMdsltoI0n\n9BUbxs/hkpDwFcUDroc8nyv9wjAzwf4Xa9YHE4XT3fQUA87/rAKXNgA9CYqL794j\nxnY1sqHKh1con+MbcFf7MZR5vz4v+kwAEtcOou3mc9OW01O3bc7W7qElPngdWl4F\nJ43WOjokIkwvnNJYZYuvkwKvTFPFHQq5GMmBD/DODRSVykKxJ4y7TPbOF5fXaw==\n-----END AGE ENCRYPTED FILE-----\n"
+            "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCnNzRXhacWVzOXMwSVdXYk90TTdNaTNZNE8zYm82czlsZHZ1TkVHNU1qM0c1\ndzQycEovN21OUHc5RDIyOHRjZGYKRUh5V0RFMEowUzlKTDFibDdVTHVDOXoyVWNY\ndUp4RDZiN0xGSXBsUDljd0JLM1NvMDhVUTNhaU0wVS93MldyWApnTk9aM0NOWG9T\nU0xoaVFSeVBPaWZNYkZPOWZpd2YyalVJWnFGRnlkMExZCi0tLSB2UTNqaDVDRUFM\nYTRKcmlYZi91MG81RFRkSHlRQWZ3OGhoZjc4andjU3ZjCiPoGcLcC13y8E7hQeXU\nR65LWa54reV7/Nkk78qzbxrLx6bRn5qnyhOZ3qpX6Q1x3nu5If/xwOmJNxCGliZn\noAGiFMaWcQJgkevXz/HpkikMZAbevJJU6bfXN+AehaPCiv9fwb0/OqsMoyu4gbG0\niltmIkhrSlIrbx07TKx7fgf1ZCGASU+UnLI/fge5KXTOs7XMVkWtmYRJNN14avXC\nTj57tDNe89WuuZWitL8p87iTOidNaiRqhCOfuUnhHH8nH+P1WgdOS6zkA36iLCZm\nYISruzj2HyDtwWcW7oNjst18/qrnrY9BPZMWIgtPsF8ubsfyS3EuuyHnAS20+Ol2\nXk4Ms/w8fnO9Ru/7NgyqRnqZXcvH6DckeAIT/ylZNZTyYjUOJnScZnwd2QyNMxV7\ntqmsWOYV3vMoFjyUNns/lpomUR9h5lGw6W5RYUuSHyiEhYgOrvvEay9t139Y4d+/\nDCjy/0s7EwKOuojlZSxw0Y7blMiykxoAvn9aEhbwzLf4CDNm6oTago0/i/LIY5PQ\nlVzqY8IUkjHeYNncPFwjDfuYProUFtHMf+YoKLJhIwZ0NPxtjLG4B6scGPLVgA==\n-----END AGE ENCRYPTED FILE-----\n"
           }
         }
       },
-      "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
+      "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
       "entries": [
         {
           "format": "mattering.submission/1",
-          "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
-          "envelopeId": "7bad2827db9ee2e6e6c77a1ed993fb5c3c52f5bfdd7827512ddef5a3dc2d9b65",
-          "commitment": "8eb46d5a4d73be8e19c3bad54d0a6dfa88911a632b26e3657725e957638e0f0c",
+          "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
+          "envelopeId": "685ce326cededceab565e76713a8992aa634491dc7d93a0d46b4d8527f093baa",
+          "commitment": "6c3eb39f9e1c2bc922e384e2cc63e5d8d3fe7417e5d465ceacc8ea69ae716842",
           "submitter": "5aa9c7002b3941ab2514fb2454e5535e425a881ff17aee710f2dd732a2e5d7a4",
-          "signature": "e22974a455b8348ec34e29699744d30b148496a3f4426dab407729a6c637acda0fa804995b7e6352850aff0ee82e20d64d7e939b41714d4bd218a8530a27790b"
+          "signature": "d10eb67340f13ea6c80af88cd2eb1a714034397c876fa6955632b5682ae03236ce47510b71628662bf7634c2a52b989ce99ceda8dd40443886d36c4200a49e0d"
         },
         {
           "format": "mattering.submission/1",
-          "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
-          "envelopeId": "479a80784b4b58c156454707860719497c8e86fd0dc563cd8ac44deb8db4b43b",
-          "commitment": "62b2b4f49d33883b10d996d28d50f9aca4ea85e32e824f612481425771660e21",
+          "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
+          "envelopeId": "e8f5faace4079f6c127a5f73eaba02d7986c69c8262e9627011acb03efb27697",
+          "commitment": "02e37eeb251ad3298ccf739f80481ebc732b2176f73839a705ba7d52b438891b",
           "submitter": "0b6db399881dea8c6b4a187bfa4f6dfb300c9a814ef5681d7f8fa4bcfa16fd2a",
-          "signature": "7f1fd36f026a2aad680a0f7ab027fa2cae0c2ce3e2061156e927e580ec816738885fa39edca3ad5cbdc247dc8f5cd7d0491f55f9f3f59f1f937dbb6ce516900d"
+          "signature": "8d3a07569fd2b515592fb31347ca1a4ef2f01621026adf09dfe17df6e6c2e2a553d4f31a56e1a4616dbd968edfda72e4cf1d2b7f9f5897f6298c8d97cbde5a05"
         },
         {
           "format": "mattering.close/1",
-          "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
+          "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
           "observed": {
             "round": 100,
             "signature": "b0fe57bf43bf9bdb0f5e415164564352a5296670360a6197078581ddcadd49da0e6a96efb075fb4202baf6de37402788"
@@ -99,20 +99,20 @@
         "format": "mattering.checkpoint/1",
         "witness": "1fbcf06a81e572fc15442757758cd01afe7dade662d3a22b3a2f2ebc4029a41f",
         "size": 3,
-        "root": "b701d4ee6eca2ad0633229c808c3506e1a0185d226c2d44932b49d76158b0365",
+        "root": "aac44a25ef78326bcbd847f8a83527089fd53fe0672c8faba9e4d2b554928b80",
         "observed": {
           "round": 100,
           "signature": "b0fe57bf43bf9bdb0f5e415164564352a5296670360a6197078581ddcadd49da0e6a96efb075fb4202baf6de37402788"
         },
-        "closes": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
-        "signature": "026a5a7e660853fa7f2795ac5ad8b1a9032f31edc6d3d10f7d8c40ca42edb0fac964285757ce2584a5e3ebb062946cceb5634412559e56664a6596500ac53802"
+        "closes": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
+        "signature": "11d58a26435b69c5420d29145ac944b568222109cfc92b9623f0ca21d102a0da754e4e94575eaa287f7adae780bb63998386058889779f04bc6abd8648c84405"
       },
       "witnessed": {
-        "checkpoint": "tender.example/log\n3\ntwHU7m7KKtBjMinICMNQbhoBhdImwtRJMrSddhWLA2U=\n\n— tender.example/log xbyfHFtydVRMPASihkTL41nWd/3w7kGl/SsdcThsgq4aeEe2Qr4BnUV1rqMK/MIzhUDyLV48l7KC14dh6l52bY3zGw0=\n— tender-cosigner.example 1NB9sAAAAAAAAABkRnuT+uP50FLje/TWzEpuQywS/ued2auSstGyiOhzqMugK/5S3n1/NBWLi4MK93NIjg5za3A7K+vxvVBnRzkcCw==\n",
+        "checkpoint": "tender.example/log\n3\nqsRKJe94MmvL2Ef4qDUnCJ/VP+BnLI+rqeTStVSSi4A=\n\n— tender.example/log xbyfHHLq5oxceSPCfiNvNbcnc9x05JxrQUFBHiBDydoqLp1anaRcLh2oRWgNpixYBmukhIql4bZYEYnFIKGyBgX42w4=\n— tender-cosigner.example 1NB9sAAAAAAAAABkDUQcT6QZWiRDQxGd683TBCqgx54YYy+/xEmnK8QphoRzHCZXTDkOHaUlyr5EoWBoIZujGhrBezSkHxnRqoVIDw==\n",
         "proof": []
       },
       "envelopes": {
-        "7bad2827db9ee2e6e6c77a1ed993fb5c3c52f5bfdd7827512ddef5a3dc2d9b65": {
+        "685ce326cededceab565e76713a8992aa634491dc7d93a0d46b4d8527f093baa": {
           "format": "mattering.envelope/2",
           "beacon": {
             "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
@@ -124,15 +124,15 @@
           "round": 110,
           "context": {
             "kind": "mattering.bid/1",
-            "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
+            "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
             "bidder": "5aa9c7002b3941ab2514fb2454e5535e425a881ff17aee710f2dd732a2e5d7a4"
           },
           "recipients": [
-            "age1m2ggnalecsucjqaeaa6zajlfxpt8ds848wxtetl3zwjwsnlngvas7ntzys"
+            "age1jnq5dczf5u7d2pmnn3accl7vrxwaz9jnxurgsx2z8mgnsaek9apqgkqs2d"
           ],
-          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCm1MRFdpelZEeGdnUG05UzJvTVduZmVJazRBa1ZXVWoxZjNlOUpIOGoxRDEv\na0dxeFVhRHdLMFQ2c3RZT2htYlIKQ3lsK2xBUkVXNk85Q0NxYnV4K0RGRU1WdFdt\nMHgyT3VtK2Nsd3c0aWpVMlRrUzRrU3l5VVNHOUk0U1dub2R1Zwpra2I5NVBGYVNm\nTHRnUmNGL1YvQVpoaUNOK0Y4V3VDcDFRVldvcGYrTXBNCi0tLSBWOXVnTndxcjFu\nYnNVZVNUcXlwSnprQWl1ZmxQZUREZW9zcm50NzVsTE1BCj/keVXj7LFCQ+HrPK4O\n24DRlOMWts0AXt1tbQWrNdJL6w9XOxuDfPr82RB1iAQoEhU3gaCfaoj1uOPxr/kO\nZ1rTYxKicUYmbqtVulBg9lDjrmHJjLcnYA22PX9FuGQZ6tymDu4PG4yf62/PRwOI\nf85MjG53Z1/sNjbUQWxAsbfAdbQxBK9L16PBq4XOOuhTmdVZ3AHDdheCmgno3HU3\nnBADfthxHyCY1UyeV45iaS/LuN0CFPzYANL1ynoBEEShMgmliKhARlWk/g+5Iibm\n1Ai7ihz5FNLp9W6YuZPcPy6le9kShJmir5DFmIVKLBc5DpOZgQLOkSI1CcZYp31e\nEMYMbzcrqChpm5feON+AX28Q/xmA5q7y18CyZqLXyh1RT4//2NgtKSix0PZkeNl5\n+cih2oRw/QmBnLmzyTpNkJvw8DzXzhHlbtCebyhLahXRfO/oesmIxSvZjUXotNnd\njSNr2pU7Xu8uTLSopm3YAYnH37DZqecYmCbAg9atkavP9t5MnN8AfcxxRotSIJ0o\nK7AAIbzbsGzOz9n1WTXGK7V+/Kol+hipgOshscgHerdp9iyhjDAD0bikx4uTwPBQ\ni4v12iofKzPtw74rxc0snHOtjZIr9NapkLQheyr91K8ykHFHFktsvKmaKkvxijNn\nH82o3DYcugVeHmZ/Kz7ZMH9abGcNHhI+T2W1yqI2Rr5/1aWu+R9FYecO8OyM9QCw\naKtW4fk=\n-----END AGE ENCRYPTED FILE-----\n"
+          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCnRrc3JXa2F2YU41blZPYzA1TmNYZVdQS3JpSFMwbmU4NkswazZnN0JxTzNt\nOXpDOHRoV3VkeHh5bituNlJMNzgKQnlSM3hxRExpazlBTkxJSzZrWFpoZmVBWHF1\nMG9LbjREZU5qT2Y3RWZxNXZITHoxSXRTcUM1dlAvcEUxdVFBego0TFM0eGJveFpF\nODc2RnduOHpGcWV6K0xicVhaNnpHdkpaYTVkYzBKLzk4Ci0tLSBFeUs1UHI5bm4v\ndlZ2Yk1ERWNYRjhZQ1MzYzN3cjhwclpSVGZackZwVkJVCg32pZ11afYMCsbu83OB\n2oPicSxbRc+tQTItSZgG0L/RXWPXOVGoxhx03yHLKadtqZf6fG6i1wxJRRPZ1kp3\nz8t/ieLIOjOUKaNOA+BEJOspVmXF4DAvmgIJ5nXuOmqsql5M+Yy2AEc3DpMrYG6y\nATgFO4rq866SnE5f5slqUmNKNrK68HhJJhtlZBQJRCJXFARfyHvPkod/TC5p9CGD\nJamE1FygWsas1YtH0h76IYyYB4/lD0vMnjGoDvkjrFEbZqU09Jp0gjuHbUPOehug\naoVvtxkn2Co6Mo1yn/MU56kIW53fvw1yMv3lD2tnn6QiY4hxknKp2tF9UnnqXDvm\njBmf2BUAd2g/vLNBv+fkGoolTYrWQnIAN93r+ah8TRxuapsewo+2gu8tJzBUrLh5\nNDONTseOxEAzY5gCnVjk11yFcjrEOQDstZOm4hZuZ8XIfTsSgj+jy/224YUDFVvD\nKxZCrW0CYgUFFbDAsMlb8BMZwMH9YUNPKjHh1bni8o7xj936JKJP5prM2bQ39NEC\npitmm51kiFvqk0mi5kD5Y3ggdAMTCdATG9ONv6AiQc1wvrMa4ZuU7ypYAajqNvnp\nBroKBbFHieWp3CAD4SUf9+rmWVp6MRgN8N417gM+6PKCe1PaEBvfw0Ra+mlfZDas\nLVlPo6A2voYw9pSjWWqRQYofi/WNLqXWLYItc7RDR5D5cj8iP3a5U2ZGcq4GjLur\nnuy6edM=\n-----END AGE ENCRYPTED FILE-----\n"
         },
-        "479a80784b4b58c156454707860719497c8e86fd0dc563cd8ac44deb8db4b43b": {
+        "e8f5faace4079f6c127a5f73eaba02d7986c69c8262e9627011acb03efb27697": {
           "format": "mattering.envelope/2",
           "beacon": {
             "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
@@ -144,13 +144,13 @@
           "round": 110,
           "context": {
             "kind": "mattering.bid/1",
-            "policyHash": "7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
+            "policyHash": "7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a",
             "bidder": "0b6db399881dea8c6b4a187bfa4f6dfb300c9a814ef5681d7f8fa4bcfa16fd2a"
           },
           "recipients": [
-            "age1m2ggnalecsucjqaeaa6zajlfxpt8ds848wxtetl3zwjwsnlngvas7ntzys"
+            "age1jnq5dczf5u7d2pmnn3accl7vrxwaz9jnxurgsx2z8mgnsaek9apqgkqs2d"
           ],
-          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCnRERUR2eGxlMC9iWWRjOWF4UU5iSXBGWjQzVzBydHgzeGR3MklWQ2MzbUpG\naXZoK1p0K0Z4UVJXWmp1SkhXWXMKQUs0cUkzUzF1R0ErVXdscDV0VFZvclZyRWZI\naGM5eEZzNUJNRXliUmxWYXZKbWhsOVRLOU5Uei95S1JiQTh6Nwp4T3pRRnJpOE8v\nZTMxSUJCN0k1WUUxL29qOUptdkJSNjRXTGN0eFErdytvCi0tLSBRUC9aS2hKNUZo\nRnhyRDRWdFYvNVprZlFYUFFnNHMvNnpOd3RaSXllWWljCs72P2l1hKxK4RjBpZVh\nokp+Tzi/Dzr+tlDvR1kt4FlCnRvPIuXg9YlptfuDsXyHRVvYJjteJEGbC4+7I0dx\nxWEeJDjeFF1ejxFv4tR9e7jaM7nrWr6bNpW/CpO9t2NYMU01srO/akHfoulKpQwg\nBb8Sx/ivUefrqd8J+hs372UJ6R3lDo9ClyWc6ej6GOQJtqWcgJoakVlPQXUF91n3\nv/1QMg8c3Yi0Cdr6BfVvb9hzc9QcmB6Lhc7EgyhRMv5q4YDtQlW2wjkXmw9yC0m/\nE74Lj04/9o4VrA/Abkvx/nSYBlmM7/puYMtqtLZ0ppOApv9Q8yB9Hrd70wj2kfCM\nWvxTGcjui0YdJ902WvAX6E5lUD8NX9nAV1f2DVO+VvnMAcx1eTUtydrcVg3vrsH1\nn5wXRzPqcXC2IYMlLAh2QGv6eGlT6JhHXrat9COfGFU7nbESPSYl7w4JIoy6CcHH\ncLysac+8sHnkQQ8FJdDcqR+Qt/HI/Ewt281MNtfIFV8IIrgNkNwLPWNwBVJVGx3I\n5q7LlGED5cuXZVePqbhciHsn0ECoHxHNcH8NfP+A/tCAuoDkEoi5SvHoEGQkeiuX\nPAuWE1s4D29qmiSZDWZIfmul9+HE0HIcOP85WXYV7eZ2ggIOzLTirTqxs7XxlrFF\nY/aOXov0QTT41P2J3lY9/f0v6S8a7g5TQ6i74VrMZZrhzcy7oQufpPivJOguByy7\nQSyYrrE=\n-----END AGE ENCRYPTED FILE-----\n"
+          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDExMCAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCmpXNlFReE1RZUdkS1ZkM2k4NEhjK0UzbXIrRitOZTJNRkZjT05XMEs5TkUw\nT0RxMEx2UTB0dVpMWksvRXdUME4KRnkrY081ZjZqeTl4aHBpaG5OSXdhYWtjeVFa\ndlcvUUZ6KzhMTVFzbVkxWHorM1lTaWFvUGJwQmhmdHZhcXZXZwo2NjhwUmtqMDJm\nejZIWjZ1UWRzSlIrWGFEV1dPb2VNU3pZZjJaZ0FrZ1c0Ci0tLSBncDNzYzU2a2FY\nbytkT3ZXYTNDc2g1Ty80YXVmVWY3cGNYdFROWE4xWks0CuufsCejgd4BECuJqvLr\n8/Eu5ZQKQBLXhgxk+28m8Lva2v1Clw/FObsZ+wEPalUQLhB2x02v2clvf9hiT32B\nSX4AfmgfWXqW592mlZIul/jrwbEYMVY1FOXBrA+Ibj2W4KL0xms8Nn37jIFB3dum\n1RZwk2jnJ7YMdKOvdhfADKVQIVAZrje4n0rwMhzjUta+CEkGRACyHRd3VnA2ym+1\n26C6ZO4QutJaxRaeX+731XPMNCqawRWkaWrei+yRmCQfq4IqqhUQF3qHPiIe+foX\nXCGO8ENkp0TQPfZQG0XGB5zjJvN9nfqQHT/nzIZ1OLeiKGXUfmyFCZyNu2yQu5Fv\nQyzjXR5ZHfmdx/ztiOVaByoPaEJt9l3hQbX8c1Dz9/ORl3ZUfwa91r8PCTLWQgKP\nIdR9+KjGdHrCz2I0qk9QFV9mW3zEK58O2T/CUcHgi2lgEtbww9k1qH5I4ejI0gCV\ng0YhbWye+C/V3vxIFDkFDRXlrq7mktBvBkmWNV2wNH6tz6u1c5uUF0D0oJpSAUWr\nObkaLB+dJTa5HyFIjYLLvO4idTh/4J6KiRzltDIhK2V4mNQTTAcgLdDiXJstOi+D\nSniwn6hvYvBKRBLwssY+GAydQIVncxtjpghHiml05kfGwAOGLDgDLCH/Z0j2reqJ\nLkxJi9jpyO55bd7kcrxNke1JTK4XGF4D9D779FRiEi76tbnrmqQuJH7m30i7kqW+\nbYto2EA=\n-----END AGE ENCRYPTED FILE-----\n"
         }
       },
       "state": "released",
@@ -162,7 +162,7 @@
     "acceptance": {
       "policy": {
         "format": "mattering.statement-policy/3",
-        "topic": "mattering.acceptance/1 7ff9e49b8eb7ed273818afa36ee2fec8d5cc6f704905d5f4a1a4743226fc95f2",
+        "topic": "mattering.acceptance/1 7b716bd9e43ec8fa0fceebe9c7c54d9c911a53955b19f7caea8f50c87244952a e8f5faace4079f6c127a5f73eaba02d7986c69c8262e9627011acb03efb27697",
         "beacon": {
           "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
           "publicKey": "8eb49414c02370751fc2b2b923a993d7e6dda6e8254779466f5792fc892ffb0625e40bc46eede790f4d0b336be7e1b8505241200ddfa60d5da8a82fe184e838e438570dbf6727fc52b8df1c78b9617e2656272a8c9bbcb0147aa14daa762ee77",
@@ -180,73 +180,21 @@
         ],
         "cosignerThreshold": 1
       },
-      "policyHash": "7456fb115a71bc01524e25a7b8d4c7676238c2a155227c7cf8dc115e36a9f85d",
       "entries": [
         {
           "format": "mattering.submission/1",
-          "policyHash": "7456fb115a71bc01524e25a7b8d4c7676238c2a155227c7cf8dc115e36a9f85d",
-          "envelopeId": "c11b264604442fb2039bc008ee8b2311fc640194f071cbbad81326344703e950",
+          "policyHash": "5b952d89837e80e7750ba5eee863085f2e8d33facda89a30672b45e045e6cc32",
+          "envelopeId": "b5ad9841b10ac4f9874b9da8c3e21061243883317610e41449f5f9d6031c1421",
           "submitter": "4d0f1a7163a4eba35e73d8a9e769a2d547d7ce5d18b2915ba7e0a688727f373e",
-          "signature": "4afca0743a77d68d1b4cc403db73817470867bb3f6c5bd584bd7feeb85edbbe3b7d1d44e4a0aa564ccebe92012b68d10f0432b87fd0241dd5fad4897fba58209"
-        },
-        {
-          "format": "mattering.close/1",
-          "policyHash": "7456fb115a71bc01524e25a7b8d4c7676238c2a155227c7cf8dc115e36a9f85d",
-          "observed": {
-            "round": 200,
-            "signature": "9570d5bc2b78c1a5bf6a6b6b767cbd58adbd9db0b3b28a0bfa40e785728b9f6faa449ed539de1e2b86ab01c13f48e9fe"
-          }
+          "signature": "28c64256b1083c50853dd97d522ef7bb37e61a3824d6b3be3e8bd79338616e7505342986b6b715e56430452f736e349c262793069fe28a86b972ec19db95f90a"
         }
       ],
-      "prefix": [
-        "159d5eaf6e2a7e2c1e595ce92c6834b9305bfd69bf025c4c4503ee69c9f91547",
-        "46b48cdd9b4e0d693ba2f71e51ef20a4d90bb5d3dc7566e84c67429627b5d592"
-      ],
-      "closing": {
-        "format": "mattering.checkpoint/1",
-        "witness": "1fbcf06a81e572fc15442757758cd01afe7dade662d3a22b3a2f2ebc4029a41f",
-        "size": 5,
-        "root": "7cc2702f127ee952c9635af59374325812b0923c9d3639fbe1496c9b6c4f0f2c",
-        "observed": {
-          "round": 200,
-          "signature": "9570d5bc2b78c1a5bf6a6b6b767cbd58adbd9db0b3b28a0bfa40e785728b9f6faa449ed539de1e2b86ab01c13f48e9fe"
-        },
-        "closes": "7456fb115a71bc01524e25a7b8d4c7676238c2a155227c7cf8dc115e36a9f85d",
-        "signature": "666c3ef5ca55523caf130b915db65477d1ba5ab56648cc21daaf1827521124f9dd3dae3692e95663707fb5440eb96346437ed5098c130e88812540fefcd1f708"
-      },
-      "witnessed": {
-        "checkpoint": "tender.example/log\n5\nfMJwLxJ+6VLJY1r1k3QyWBKwkjydNjn74Ulsm2xPDyw=\n\n— tender.example/log xbyfHLYXVlm8GKR12RgYOpEorU1tIN5lbR5UgaLvIqI4Cp7N/2aHhPeStliWnc0i/cAMuw381dgjED9PYbjNmumd3gg=\n— tender-cosigner.example 1NB9sAAAAAAAAADIAJIeVPnzINUWKc7HDsAEd3704VkXtFRA6VCf8sBNBNFMXFWOpdFyeiVoFtpHtBhnN/MiArfFkjDJ4S4+6NDKDA==\n",
-        "proof": []
-      },
-      "envelopes": {
-        "c11b264604442fb2039bc008ee8b2311fc640194f071cbbad81326344703e950": {
-          "format": "mattering.envelope/1",
-          "beacon": {
-            "chainHash": "0b5ada51058ab1f145d421f96f8772ed2c7b5e4146d84235fa02f4878bc6b623",
-            "publicKey": "8eb49414c02370751fc2b2b923a993d7e6dda6e8254779466f5792fc892ffb0625e40bc46eede790f4d0b336be7e1b8505241200ddfa60d5da8a82fe184e838e438570dbf6727fc52b8df1c78b9617e2656272a8c9bbcb0147aa14daa762ee77",
-            "scheme": "bls-unchained-g1-rfc9380",
-            "genesisTime": 1,
-            "period": 1
-          },
-          "round": 201,
-          "context": {
-            "kind": "mattering.statement/1",
-            "policyHash": "7456fb115a71bc01524e25a7b8d4c7676238c2a155227c7cf8dc115e36a9f85d",
-            "author": "4d0f1a7163a4eba35e73d8a9e769a2d547d7ce5d18b2915ba7e0a688727f373e"
-          },
-          "ciphertext": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDIwMSAwYjVhZGE1MTA1OGFi\nMWYxNDVkNDIxZjk2Zjg3NzJlZDJjN2I1ZTQxNDZkODQyMzVmYTAyZjQ4NzhiYzZi\nNjIzCnF3bWtQUkRnVmNiY0tUeXR2MDRrR0FMUDl6bVdNT2RPVG1GZ2JoYTJPRENV\nM1RuN0J0TGFWT283elY4ODBsK1kKRVdJaC80M1V4YTc3T1NLQndsbS81bzRzWVZ0\nZVRHSXdiR21LRzlNZ3p6K3Vza1FjbFJ0MzZ4MnVWYjk3amhDZgpZQ3BaWUxmNkJz\nQXl2dE9waUxCZG9CazNpak5rbTVCYU45RWl0aWwwUFVrCi0tLSAzdVNqSnlkeGFq\nSkVlb2NNV1BEWXZYaURXdFZpMnl2QnJqdXFDVVdDODFvCoc4yUxwTWo1g2/bD8FF\nYrjqZso2Cl1sUAeMY291Yc7J4IQEq1PikIZhVxtYE34xqDVytD9exCQdumXi9lRz\n704bCs3JkFsl17/eRG7ED+0GPcsJDFzqxqoJ2zc8tfaopiwVJbq+zFOszkdUpKqS\nmW5HJVyGyqFlMq6sKoxBpRWMmRSrS2fsBwWcOdL/i9vZSIGM3ewZ147N5x7ncjti\n7yV6CBpm+fOu7Mt4YT6zvktlZbySndRJPYKi09eB46lkth6rK9Ynt6dGFL5bhRR9\nJgdJBmciigYxguugtJEo5wj8Zir7h95HsRGCvrpOfCscx1RiUFmTZAH0kZvolCoU\nj0TnC77KSA2Es6G9h9720AxYccwrbdDeAo6xVgTZyBghTQf5lnJnoSBxztZHZ4f0\nPvvO/111tamfpfHtO3aq5ZU2oIpLJw1fyJpJmRFNvxOrZqMYA2DJ0SUk9OpVARi1\n5HzkwV6gzyEQXiqvVvFAx06Tz9h071tud3Ie7ca10Bq6QxJ6evnVODCfn6YL7Fjw\nAt0rRM7PoL94tc3ikPcD6X969PHhW/OHUCcgWRFwHfRlRLBRagZa6dv9fcqNDlnC\nSAseszfIfXxyVIt0Ts437zQ3aLEOBwzFRK6e\n-----END AGE ENCRYPTED FILE-----\n"
-        }
-      },
-      "state": "released",
-      "release": {
-        "round": 201,
-        "signature": "8ef00381cffc66df7f2ffb13b347a11d909b9e604f862a9e14e1336b361a0e87d32edce21ab38c4596cfc27abc85caf1"
-      }
+      "checkpoint": "tender.example/log\n4\nDwWNrfzsL6O70rPNmXy4V7PI0MeIqAx8en8vxpT/sgo=\n\n— tender.example/log xbyfHJBm2qq0y6m14u+SI9LvvhOTHxr0udxNbolJDUPW5dJmr0VPmEuFLgj+Twb1RToCc/7CQhFgLVeTlsI4D8cckgk=\n— tender-cosigner.example 1NB9sAAAAAAAAACW1sKnO+90OCHA/uEkBu/NRc8JGwBNmK9VEJT8rzQs3CiecdynUEJ65pHUFp5aAdKhkg3mfnyY4uNhy9VfXua1Cg==\n"
     },
     "fileKeys": {
-      "7bad2827db9ee2e6e6c77a1ed993fb5c3c52f5bfdd7827512ddef5a3dc2d9b65": "ea3544fcad9e43b3c61affc3baa49696",
-      "479a80784b4b58c156454707860719497c8e86fd0dc563cd8ac44deb8db4b43b": "5d79f12ed0c1e034dd89f8a8cc68be7a",
-      "b9c00fe58a3be5f1e439ff4dc0c14b624cf2ece7f4354642d4625296ec48c025": "4ef00511ed4ba2e3db83efd89c9c635b"
+      "685ce326cededceab565e76713a8992aa634491dc7d93a0d46b4d8527f093baa": "b6281f7e54bee8fdbaca1fc08640706c",
+      "e8f5faace4079f6c127a5f73eaba02d7986c69c8262e9627011acb03efb27697": "3dc32bfe00427477e3cc9ee95fce123f",
+      "1fcb8c3716752c57b2a01b899e7b747930bd74e4b810d824a5c680fc61dd1f3d": "dbaca3c8fbe2197d4782a6d591922f88"
     },
     "expected": {
       "ok": true,
@@ -257,7 +205,8 @@
       "reserveMet": false,
       "acceptance": {
         "status": "accepted",
-        "envelopeId": "479a80784b4b58c156454707860719497c8e86fd0dc563cd8ac44deb8db4b43b"
+        "envelopeId": "e8f5faace4079f6c127a5f73eaba02d7986c69c8262e9627011acb03efb27697",
+        "round": 150
       },
       "acceptedAfterNoWinner": true,
       "winner": {

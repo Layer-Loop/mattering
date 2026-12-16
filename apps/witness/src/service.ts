@@ -190,6 +190,8 @@ function notFound(what: string): MatteringError {
 const HEX32 = /^[0-9a-f]{64}$/;
 /** Most entries returned by one read of the log. */
 export const LOG_PAGE = 1000;
+/** The most entries `witnessedLog` serves at once. */
+const MAX_WITNESSED_SPAN = 10_000;
 const DEFAULT_MAX_POLICY_LAG = 10_000;
 const DEFAULT_MIN_COSIGN_INTERVAL_MS = 3_000;
 
@@ -340,6 +342,32 @@ export class WitnessService {
       const receipt = this.witness.submit(submission);
       record.count += 1;
       return receipt;
+    });
+  }
+
+  /**
+   * The log from `from` to its end now, and a checkpoint of it with the
+   * cosignatures of as many of `cosigners` as answer now: what proves an
+   * organiser's acceptance at once (`AcceptanceProof` in @mattering/core).
+   * Each cosigner is asked at most once per `minCosignIntervalMs`, as for
+   * closings; one not asked now is asked on a later call. At most
+   * `MAX_WITNESSED_SPAN` entries.
+   */
+  witnessedLog(from: number, cosigners: readonly string[]): Promise<{ entries: LogEntry[]; checkpoint: string }> {
+    return this.exclusive(async () => {
+      const size = this.witness.size;
+      if (!Number.isSafeInteger(from) || from < 0 || from > size) throw new MatteringError("MALFORMED", "from: want a size the log has reached");
+      if (size - from > MAX_WITNESSED_SPAN) throw new MatteringError("MALFORMED", `from: at most ${MAX_WITNESSED_SPAN} entries`);
+      const checkpoint = this.witness.logCheckpoint(size);
+      if (this.collected.size !== size) this.collected = { size, lines: new Map() };
+      for (const cosigner of cosigners) {
+        if (this.collected.lines.has(cosigner) || !this.options.cosign) continue;
+        const lines = await this.requestCosignature(cosigner, checkpoint, size);
+        if (lines) this.collected.lines.set(cosigner, lines);
+      }
+      const entries: LogEntry[] = [];
+      for (let at = from; at < size; at += LOG_PAGE) entries.push(...(await this.options.store.readEntries(at, Math.min(at + LOG_PAGE, size))));
+      return { entries, checkpoint: checkpoint + cosigners.map((c) => this.collected.lines.get(c) ?? "").join("") };
     });
   }
 

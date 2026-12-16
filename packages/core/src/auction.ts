@@ -4,7 +4,9 @@
  * public artifacts alone. See docs/protocol.md section 7.
  */
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import { isLowerHex, type BeaconInfo, type Release } from "./beacon.ts";
+import { firstRoundAtOrAfter, isLowerHex, timeOfRound, type BeaconInfo, type Release } from "./beacon.ts";
+import { leafHash, rootFromCompactRange } from "./merkle.ts";
+import { SIGNATURE_ED25519, cosignatureTime, parseCheckpointText, parseNote, parseVkey, verifyNoteSignature } from "./note.ts";
 import { canonicalBytes, hashCanonical, hashLabelled } from "./canonical.ts";
 import { commit, isCommitment, opensTo, randomBlinding } from "./commitment.ts";
 import { assertRecipients, envelopeId, isRecipientEnvelope, type Context, type Envelope } from "./envelope.ts";
@@ -12,8 +14,8 @@ import { MatteringError } from "./errors.ts";
 import { open, seal, verifyEnvelope, type Check, type VerifierPolicy } from "./seal.ts";
 import type { KeyPair } from "./signing.ts";
 import { assertTerms, verifyEvidence, type PolicyTerms, type WitnessedCheckpoint } from "./evidence.ts";
-import { signSubmission, verifySubmissionSignature, type Checkpoint, type LogEntry, type Submission } from "./witness.ts";
-import { STATEMENT_POLICY_FORMAT, verifyStatements, type StatementInputs, type StatementPolicy } from "./statement.ts";
+import { isSubmission, signSubmission, submissionLeaf, verifySubmissionSignature, type Checkpoint, type LogEntry, type Submission } from "./witness.ts";
+import { STATEMENT_POLICY_FORMAT, statementPolicyHash, type StatementPolicy } from "./statement.ts";
 
 export const POLICY_FORMAT = "mattering.auction-policy/3";
 /**
@@ -26,15 +28,15 @@ export const AUCTION_POLICY_FORMAT = "mattering.auction-policy/4";
 /**
  * Version 5 is version 4 plus three optional terms, each fixed before any bid:
  * a reserve sealed to the recipients instead of published (`sealedReserve`),
- * a window in which the organiser may accept a bid when there is no winner
- * (`acceptance`), and a link to the auction it continues, for a best-and-final
+ * a window in which the organiser may accept a bid when there is no winner,
+ * or must confirm the winner (`acceptance`), and a link to the auction it continues, for a best-and-final
  * round (`follows`). See docs/protocol.md section 7.2.
  */
 export const AUCTION_POLICY_FORMAT_V5 = "mattering.auction-policy/5";
 export const BID_FORMAT = "mattering.bid/1";
 /** The payload of a sealed reserve. */
 export const RESERVE_FORMAT = "mattering.reserve/1";
-/** The text of an organiser's acceptance, a statement under the auction's acceptance policy. */
+/** The text of an organiser's acceptance, and the topic of the policy it is made under. */
 export const ACCEPTANCE_FORMAT = "mattering.acceptance/1";
 const POLICY_LABEL = "mattering/auction-policy/v1";
 const TIE_BREAK_LABEL = "mattering/tie-break/v1";
@@ -82,14 +84,24 @@ export interface Reserve {
   blinding: string;
 }
 
-/** If no bid wins, the organiser may accept one until a beacon round. */
+/**
+ * The organiser's acceptance window. If no bid wins, the organiser may accept
+ * one until a beacon round. With `confirm`, a winning bid is not final either
+ * until the organiser accepts it in the window: the award is conditional, and
+ * lapses if it does not.
+ */
 export interface AcceptanceTerm {
-  /** The Ed25519 key the organiser accepts with. */
+  /**
+   * The Ed25519 key the organiser accepts with, used for nothing else: its
+   * first entry in the log after the auction closed is its acceptance.
+   */
   organiser: string;
-  /** The acceptance must be logged before the witness has seen this round. Later than the release round. */
+  /** The acceptance must be logged, and the log cosigned, before this beacon round. Later than the release round. */
   untilRound: number;
   /** "best": only the best valid bid may be accepted. "any": any valid bid. */
   which: "best" | "any";
+  /** The winner, too, must be confirmed in the window. */
+  confirm?: true;
 }
 
 /** The auction this one continues (best and final), and the bidders invited to it. */
@@ -178,7 +190,8 @@ function assertV5Terms(policy: AuctionPolicyV5): void {
   }
   if (policy.acceptance !== undefined) {
     const a = policy.acceptance as unknown;
-    if (!isObject(a) || !keysAre(a, "organiser,untilRound,which")) throw new MatteringError("MALFORMED", "policy.acceptance: want { organiser, untilRound, which }");
+    if (!isObject(a) || (!keysAre(a, "organiser,untilRound,which") && !keysAre(a, "confirm,organiser,untilRound,which"))) throw new MatteringError("MALFORMED", "policy.acceptance: want { organiser, untilRound, which, confirm? }");
+    if (a.confirm !== undefined && a.confirm !== true) throw new MatteringError("MALFORMED", "policy.acceptance.confirm: want true, or leave it out");
     if (!isLowerHex(a.organiser, 32)) throw new MatteringError("MALFORMED", "policy.acceptance.organiser: want an Ed25519 public key");
     if (!Number.isSafeInteger(a.untilRound) || (a.untilRound as number) <= policy.releaseRound) throw new MatteringError("MALFORMED", "policy.acceptance.untilRound: want a round after the release round");
     if (a.which !== "best" && a.which !== "any") throw new MatteringError("MALFORMED", "policy.acceptance.which: want \"best\" or \"any\"");
@@ -307,20 +320,38 @@ export interface ReserveOutcome {
   amount?: number;
 }
 
-/** What a judge found about an acceptance after no winner. */
+/** What a judge found about the organiser's acceptance. */
 export interface AcceptanceOutcome {
   status: "accepted" | "none" | "invalid";
   reason?: string;
   /** The accepted bid's envelope id. */
   envelopeId?: string;
+  /** Accepted: the beacon round by which the acceptance was proven (the first at or after the cosignatures that count, or the release round without cosigners). */
+  round?: number;
+}
+
+/**
+ * Proof of the organiser's acceptance, complete as soon as the log has been
+ * cosigned after it: the log from the auction's closing checkpoint up to a
+ * newer checkpoint, which the witness signed and the policy's cosigners
+ * cosigned before the window closed. The organiser's first entry in that
+ * stretch is its acceptance; nothing logged later can come before it.
+ */
+export interface AcceptanceProof {
+  /** The acceptance policy that entry was made under (`acceptancePolicy`): it names the bid accepted. */
+  policy: StatementPolicy;
+  /** The log in order, from the auction's closing checkpoint's size to `checkpoint`'s size. */
+  entries: readonly LogEntry[];
+  /** A C2SP checkpoint of the log, signed by the witness, with the cosigners' cosignature lines. */
+  checkpoint: string;
 }
 
 /** Evidence a version 5 auction may need beyond its own. */
 export interface AuctionExtras {
   /** For `follows`: the auction followed, as verified with its own evidence. */
   follows?: { policy: AnyAuctionPolicy; result: AuctionResult };
-  /** For `acceptance`: the evidence of the acceptance policy (`acceptancePolicy`). */
-  acceptance?: StatementInputs;
+  /** For `acceptance`: the proof of the organiser's acceptance. */
+  acceptance?: AcceptanceProof;
 }
 
 export interface AuctionInputs {
@@ -349,10 +380,14 @@ export interface AuctionResult {
   reserveMet?: boolean;
   /** Version 5 with a sealed reserve: what the judge found. */
   reserve?: ReserveOutcome;
-  /** Version 5 with an acceptance term, when there was no winner and its evidence was given. */
+  /** Version 5 with an acceptance term, when an acceptance could matter and its proof was given. */
   acceptance?: AcceptanceOutcome;
   /** Version 5: the winner is a bid the organiser accepted after there was no winner. */
   acceptedAfterNoWinner?: true;
+  /** Version 5 with `confirm`: the bid that wins if the organiser confirms it, while it has not (no `winner` until then). */
+  provisional?: { submitter: string; envelopeId: string; amount: number };
+  /** Version 5 with `confirm`: the organiser confirmed the winner. */
+  confirmed?: true;
 }
 
 function tieBreakKey(release: Release, id: string): string {
@@ -409,7 +444,7 @@ async function judge(policy: AnyAuctionPolicy, hash: string, submission: Submiss
  *
  * `opener` opens envelopes sealed to recipients (bids, and a sealed reserve).
  * `extras` carries what a version 5 auction may also need: the auction it
- * follows, and the evidence of its acceptance policy.
+ * follows, and the proof of the organiser's acceptance.
  */
 export async function verifyAuction(inputs: AuctionInputs, verifier: VerifierPolicy, opener?: BidOpener, extras: AuctionExtras = {}): Promise<AuctionResult> {
   const { policy, release } = inputs;
@@ -514,19 +549,33 @@ export async function verifyAuction(inputs: AuctionInputs, verifier: VerifierPol
   if (valid.length === 0) return { ok: true, checks, bids, ...shown };
   const top = best(valid, release, lowest);
   const winnerOf = (b: BidOutcome) => ({ submitter: b.submitter, envelopeId: b.envelopeId, amount: b.amount! });
-  if (reserve === undefined) return { ok: true, checks, bids, ...shown, winner: winnerOf(top) };
-  const met = lowest ? top.amount! <= reserve : top.amount! >= reserve;
-  if (met) return { ok: true, checks, bids, ...shown, reserveMet: true, winner: winnerOf(top) };
+  const met = reserve === undefined ? undefined : lowest ? top.amount! <= reserve : top.amount! >= reserve;
+  const reserveShown = met === undefined ? {} : { reserveMet: met };
+  const judgeTheAcceptance = async (): Promise<AcceptanceOutcome | undefined> => {
+    if (!v5?.acceptance || !extras.acceptance) return undefined;
+    const judged = await judgeAcceptance(v5, inputs, valid, top, extras.acceptance, verifier);
+    if ("evidence" in judged) {
+      add("acceptance-evidence", false, judged.evidence);
+      return undefined;
+    }
+    add("acceptance-evidence", true);
+    return judged;
+  };
+  if (met !== false) {
+    if (!v5?.acceptance?.confirm) return { ok: true, checks, bids, ...shown, ...reserveShown, winner: winnerOf(top) };
+    // A conditional award: the winner is final only once the organiser confirms it.
+    const judged = await judgeTheAcceptance();
+    if (extras.acceptance && !judged) return { ok: false, checks, bids, ...shown, ...reserveShown };
+    if (judged?.status === "accepted" && judged.envelopeId === top.envelopeId) return { ok: true, checks, bids, ...shown, ...reserveShown, acceptance: judged, confirmed: true, winner: winnerOf(top) };
+    const lapsed = judged?.status === "accepted" ? { ...judged, status: "invalid" as const, reason: "a conditional award is confirmed by accepting the winning bid, not another" } : judged;
+    return { ok: true, checks, bids, ...shown, ...reserveShown, ...(lapsed ? { acceptance: lapsed } : {}), provisional: winnerOf(top) };
+  }
 
   // No winner. If the terms allow it, the organiser may still accept a bid.
   const noWinner: AuctionResult = { ok: true, checks, bids, ...shown, reserveMet: false };
-  if (!v5?.acceptance || !extras.acceptance) return noWinner;
-  const judged = await judgeAcceptance(v5, hash, valid, top, extras.acceptance, verifier);
-  if ("evidence" in judged) {
-    add("acceptance-evidence", false, judged.evidence);
-    return { ...noWinner, ok: false };
-  }
-  add("acceptance-evidence", true);
+  const judged = await judgeTheAcceptance();
+  if (extras.acceptance && !judged && v5?.acceptance) return { ...noWinner, ok: false };
+  if (!judged) return noWinner;
   if (judged.status !== "accepted") return { ...noWinner, acceptance: judged };
   const accepted = valid.find((b) => b.envelopeId === judged.envelopeId)!;
   return { ...noWinner, acceptance: judged, acceptedAfterNoWinner: true, winner: winnerOf(accepted) };
@@ -569,16 +618,17 @@ async function judgeReserve(policy: AuctionPolicyV5, release: Release, verifier:
 // --- acceptance after no winner (version 5) -------------------------------------
 
 /**
- * The statement policy an organiser accepts under: derived from the auction,
- * so its terms cannot be chosen afterwards. It closes at the acceptance
- * term's `untilRound`; only `logFrom` is free, as the log has grown since.
- * Its witness's deadline is what proves an acceptance was in time.
+ * The statement policy an organiser accepts one bid under: derived from the
+ * auction and the bid's envelope id, so its topic names the bid accepted. It
+ * closes at the acceptance term's `untilRound`, so the witness refuses a late
+ * one; `logFrom` is free, as the log has grown since.
  */
-export function acceptancePolicy(policy: AuctionPolicyV5, logFrom: number): StatementPolicy {
+export function acceptancePolicy(policy: AuctionPolicyV5, envelopeId: string, logFrom: number): StatementPolicy {
   if (!policy.acceptance) throw new MatteringError("MALFORMED", "this auction has no acceptance term");
+  if (!isLowerHex(envelopeId, 32)) throw new MatteringError("MALFORMED", "envelopeId: want a bid's envelope id");
   return {
     format: STATEMENT_POLICY_FORMAT,
-    topic: `${ACCEPTANCE_FORMAT} ${policyHash(policy)}`,
+    topic: `${ACCEPTANCE_FORMAT} ${policyHash(policy)} ${envelopeId}`,
     beacon: policy.beacon,
     closeRound: policy.acceptance.untilRound,
     releaseRound: policy.acceptance.untilRound + 1,
@@ -590,38 +640,74 @@ export function acceptancePolicy(policy: AuctionPolicyV5, logFrom: number): Stat
   };
 }
 
-/** The text of an acceptance of one bid, as canonical JSON. */
+/** The text of an acceptance of one bid, as canonical JSON: what the organiser seals under its acceptance policy. Its content is not what is judged; the policy names the bid. */
 export function acceptanceText(policy: AuctionPolicyV5, envelopeId: string): string {
   return new TextDecoder().decode(canonicalBytes({ format: ACCEPTANCE_FORMAT, auction: policyHash(policy), envelopeId }));
 }
 
-async function judgeAcceptance(policy: AuctionPolicyV5, hash: string, valid: readonly BidOutcome[], top: BidOutcome, inputs: StatementInputs, verifier: VerifierPolicy): Promise<AcceptanceOutcome | { evidence: string }> {
-  let want: string;
+/**
+ * Find the organiser's acceptance in a proof, checked against the auction's
+ * own (already verified) evidence: the bid it names and the round by which
+ * it was proven, or why the proof does not hold, or that there is none.
+ */
+export function acceptanceInProof(policy: AuctionPolicyV5, inputs: AuctionInputs, proof: AcceptanceProof): { envelopeId: string; round: number } | { none: true } | { invalid: string } | { evidence: string } {
+  const term = policy.acceptance;
+  if (!term) return { evidence: "the auction has no acceptance term" };
+  let note;
+  let body;
   try {
-    want = bytesToHex(canonicalBytes(acceptancePolicy(policy, inputs.policy.logFrom)));
-  } catch (error) {
-    return { evidence: (error as Error).message };
-  }
-  if (bytesToHex(canonicalBytes(inputs.policy)) !== want) return { evidence: "not this auction's acceptance policy" };
-  const statements = await verifyStatements(inputs, verifier);
-  if (!statements.ok) return { evidence: "the acceptance policy's evidence does not check out" };
-  const mine = statements.statements.filter((s) => s.author === policy.acceptance!.organiser);
-  if (mine.some((s) => s.status === "unresolved")) return { evidence: "an acceptance's envelope is missing" };
-  // Only the organiser's first statement counts; later ones are already invalid.
-  const first = mine.find((s) => s.status === "valid");
-  if (!first) return { status: "none" };
-  let said: unknown;
-  try {
-    said = JSON.parse(first.text!);
+    note = parseNote(proof.checkpoint);
+    body = parseCheckpointText(note.text);
   } catch {
-    return { status: "invalid", reason: "the acceptance is not JSON" };
+    return { evidence: "the acceptance checkpoint is malformed" };
   }
-  if (!isObject(said) || !keysAre(said, "auction,envelopeId,format") || said.format !== ACCEPTANCE_FORMAT || first.text !== new TextDecoder().decode(canonicalBytes(said))) return { status: "invalid", reason: "the acceptance is not a canonical acceptance" };
-  if (said.auction !== hash) return { status: "invalid", reason: "the acceptance names another auction" };
-  const bid = valid.find((b) => b.envelopeId === said.envelopeId);
-  if (!bid) return { status: "invalid", reason: "the acceptance names no valid bid of this auction", envelopeId: String(said.envelopeId) };
+  if (body.origin !== policy.origin) return { evidence: "the acceptance checkpoint is for a different log" };
+  if (!verifyNoteSignature(note, { name: policy.origin, type: SIGNATURE_ED25519, publicKey: policy.witness })) return { evidence: "the acceptance checkpoint is not signed by the witness" };
+  // The stretch of log after the auction's close, added to the auction's own log, must give the checkpoint's root.
+  const closing = inputs.closing;
+  const span = closing.size - policy.logFrom;
+  const after = Array.isArray(proof.entries) ? proof.entries : [];
+  if (body.size !== closing.size + after.length) return { evidence: "the acceptance proof's log does not reach the checkpoint" };
+  let root: Uint8Array | undefined;
+  try {
+    const leaves = [...inputs.entries.slice(0, span), ...after].map((e) => leafHash(submissionLeaf(e)));
+    root = rootFromCompactRange((inputs.prefix ?? []).map((p) => hexToBytes(p)), policy.logFrom, leaves);
+  } catch {
+    root = undefined;
+  }
+  if (!root || bytesToHex(root) !== body.root) return { evidence: "the acceptance proof's log is not the one the checkpoint signs" };
+  // The cosigners date the checkpoint: enough of them must have seen it before the window closed.
+  const deadline = timeOfRound(policy.beacon, term.untilRound);
+  const times = policy.cosigners.map((vkey) => cosignatureTime(note, parseVkey(vkey))).filter((t): t is number => t !== undefined && t < deadline).sort((a, b) => a - b);
+  if (times.length < policy.cosignerThreshold) return { evidence: `the acceptance checkpoint has ${times.length} cosignature(s) before the window closed; the policy requires ${policy.cosignerThreshold}` };
+  const round = policy.cosignerThreshold === 0 ? policy.releaseRound : Math.max(policy.releaseRound, firstRoundAtOrAfter(policy.beacon, times[policy.cosignerThreshold - 1]!));
+  // The organiser's first entry after the close is its acceptance, whatever it is.
+  const first = after.find((e) => isSubmission(e) && e.submitter === term.organiser);
+  if (!first || !isSubmission(first)) return { none: true };
+  if (!verifySubmissionSignature(first)) return { evidence: "the organiser's entry is not signed by its key" };
+  let given: string;
+  try {
+    given = statementPolicyHash(proof.policy);
+  } catch {
+    return { evidence: "the acceptance policy is malformed" };
+  }
+  if (given !== first.policyHash) return { evidence: "the policy supplied is not the one the organiser's first entry names" };
+  const [format, auction, envelopeId, ...rest] = proof.policy.topic.split(" ");
+  if (format !== ACCEPTANCE_FORMAT || auction !== policyHash(policy) || rest.length > 0 || !isLowerHex(envelopeId, 32)) return { invalid: "the organiser's first entry after the close is not an acceptance of this auction" };
+  const want = bytesToHex(canonicalBytes(acceptancePolicy(policy, envelopeId!, proof.policy.logFrom)));
+  if (bytesToHex(canonicalBytes(proof.policy)) !== want) return { invalid: "the organiser's first entry is under a policy that is not this auction's acceptance policy" };
+  return { envelopeId: envelopeId!, round };
+}
+
+async function judgeAcceptance(policy: AuctionPolicyV5, inputs: AuctionInputs, valid: readonly BidOutcome[], top: BidOutcome, proof: AcceptanceProof, _verifier: VerifierPolicy): Promise<AcceptanceOutcome | { evidence: string }> {
+  const found = acceptanceInProof(policy, inputs, proof);
+  if ("evidence" in found) return found;
+  if ("none" in found) return { status: "none" };
+  if ("invalid" in found) return { status: "invalid", reason: found.invalid };
+  const bid = valid.find((b) => b.envelopeId === found.envelopeId);
+  if (!bid) return { status: "invalid", reason: "the acceptance names no valid bid of this auction", envelopeId: found.envelopeId };
   if (policy.acceptance!.which === "best" && bid !== top) return { status: "invalid", reason: "the terms allow only the best bid to be accepted", envelopeId: bid.envelopeId };
-  return { status: "accepted", envelopeId: bid.envelopeId };
+  return { status: "accepted", envelopeId: bid.envelopeId, round: found.round };
 }
 
 /** The envelope supplied for `id`, if and only if it really is that envelope. */

@@ -46,8 +46,8 @@ import {
   verifyNoteSignature,
   verifyRelease,
   type AuctionInputs,
+  type AcceptanceProof,
   type AuctionPolicyV5,
-  type StatementInputs,
   type BeaconInfo,
   type Envelope,
   type MandateOpening,
@@ -192,7 +192,7 @@ test("vectors: a funding auction with bids sealed to the organiser gives the rec
 test("vectors: a tender with a sealed reserve and an acceptance gives the recorded result", async () => {
   const v = load("auction-v5.json");
   const evidence = v.evidence as AuctionInputs;
-  const acceptance = v.acceptance as StatementInputs;
+  const acceptance = v.acceptance as AcceptanceProof;
   const asOrganiser = await verifyAuction(evidence, testPolicy, bidOpenerAs(v.organiser.identity), { acceptance });
   assert.equal(asOrganiser.ok, true);
   assert.deepEqual(asOrganiser.checks.map((c) => c.name), v.expected.checks);

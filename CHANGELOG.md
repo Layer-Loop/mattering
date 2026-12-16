@@ -8,11 +8,11 @@ The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, r
 
 - Auction policy version 5 ([protocol.md section 7.2](docs/protocol.md)), for tenders. Versions 3 and 4 verify as before.
   - **A sealed reserve:** a commitment and an envelope sealed to the recipients, fixed in the policy before any bid. Bidders know there is one, never its amount. `prepareSealedReserve` in `@mattering/core/recipients`. An invalid reserve is judged as no reserve.
-  - **Acceptance when no bid wins:** the organiser may accept a valid bid (the best only, or any, as the terms say) until a beacon round, as a statement under the acceptance policy derived from the auction (`acceptancePolicy`, `acceptanceText`). The result marks it `acceptedAfterNoWinner`.
+  - **The organiser's acceptance:** when no bid wins, the organiser may accept a valid bid (the best only, or any, as the terms say) until a beacon round; with `confirm`, a winning bid is a conditional award that is final only once accepted (`provisional`, then `confirmed`). Accepting bid B is the organiser key's first log entry after the close, under B's acceptance policy (`acceptancePolicy(policy, envelopeId, logFrom)`). Its proof (`AcceptanceProof`: the log since the close and a cosigned checkpoint) is complete as soon as the log is cosigned, not when the window closes; `acceptanceInProof` reads it. The result marks a deal by acceptance after no winner `acceptedAfterNoWinner`.
   - **Best and final:** `follows` names the auction continued and the bidders invited. Uninvited bids and bids worse than the bidder's own earlier bid are invalid; an invited bidder that does not bid again keeps its earlier bid (`carried`).
 - `verifyAuction` takes a fourth argument, `{ follows, acceptance }`, for that evidence. `discloseBids` also discloses a sealed reserve's file key.
-- The agreement record covers both: a bid accepted after no winner is agreed at the acceptance window's release, and checked with the acceptance evidence (`evidence.acceptance`); a best-and-final round's record names both rounds. `auctionAgreement` takes the same fourth argument ([agreement-record.md](docs/agreement-record.md)).
-- The witness service accepts version 5 policies.
+- The agreement record covers both: a bid the organiser accepted is agreed by the round its acceptance was proven, and checked with the proof (`evidence.acceptance`); a best-and-final round's record names both rounds. `auctionAgreement` takes the same fourth argument ([agreement-record.md](docs/agreement-record.md)).
+- The witness service accepts version 5 policies, and serves the log since a size with a checkpoint cosigned at once (`witnessedLog`; for rooms, `GET /host/witnessed/<from>` on the log host).
 - Test vector `auction-v5.json`.
 
 ## 0.4.1 (mcp), 10 December 2026
