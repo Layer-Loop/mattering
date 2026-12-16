@@ -2,9 +2,9 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
-## Unreleased: auction policy version 5
+## 0.5.0 (core), 0.7.0 (client) and 0.4.2 (mcp), 16 December 2026: tenders
 
-**`@mattering/core`**
+**`@mattering/core` 0.5.0**
 
 - Auction policy version 5 ([protocol.md section 7.2](docs/protocol.md)), for tenders. Versions 3 and 4 verify as before.
   - **A sealed reserve:** a commitment and an envelope sealed to the recipients, fixed in the policy before any bid. Bidders know there is one, never its amount. `prepareSealedReserve` in `@mattering/core/recipients`. An invalid reserve is judged as no reserve.
@@ -14,6 +14,18 @@ The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, r
 - The agreement record covers both: a bid the organiser accepted is agreed by the round its acceptance was proven, and checked with the proof (`evidence.acceptance`); a best-and-final round's record names both rounds. `auctionAgreement` takes the same fourth argument ([agreement-record.md](docs/agreement-record.md)).
 - The witness service accepts version 5 policies, and serves the log since a size with a checkpoint cosigned at once (`witnessedLog`; for rooms, `GET /host/witnessed/<from>` on the log host).
 - Test vector `auction-v5.json`.
+
+**`@mattering/client` 0.7.0**
+
+- `verify()` checks a tender as the platform runs it: a best-and-final round with the round it follows, and an accepted bid with the proof of its acceptance (`EvidenceBundle.acceptance`). The outcome says `acceptedAfterNoWinner`, `confirmed` or `provisional`. `verifyAgreement()` passes the proof on, and discloses every round's bids. Needs core 0.5.0.
+
+**`@mattering/mcp` 0.4.2**
+
+- On core 0.5.0 and client 0.7.0; no change of its own.
+
+**The MCP Registry**
+
+- `registry/local.server.json` 0.4.2.
 
 ## 0.4.1 (mcp), 10 December 2026
 

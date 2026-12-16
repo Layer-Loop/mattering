@@ -45,6 +45,8 @@ import {
   hasOptions,
   type AdjustedPrice,
   type AnyMandateOpening,
+  type AcceptanceProof,
+  type AuctionExtras,
   type AuctionInputs,
   type BeaconInfo,
   type KeyPair,
@@ -177,6 +179,8 @@ export interface EvidenceBundle {
   fileKeys?: Record<string, string>;
   /** The session's term sheet, if it has one: every round's policy names its hash. */
   termSheet?: TermSheet;
+  /** A tender whose organiser accepted a bid (after no winner, or confirming the winner): the proof of that acceptance. */
+  acceptance?: AcceptanceProof;
 }
 
 export interface Verification {
@@ -184,7 +188,16 @@ export interface Verification {
   ok: boolean;
   /** What the evidence gives, worked out here. */
   outcome?:
-    | { winner: { submitter: string; amount: number } | null; reserveMet?: boolean }
+    | {
+        winner: { submitter: string; amount: number } | null;
+        reserveMet?: boolean;
+        /** The organiser accepted this bid after no bid reached the reserve. */
+        acceptedAfterNoWinner?: true;
+        /** Subject to confirmation, and the organiser confirmed the winner. */
+        confirmed?: true;
+        /** Subject to confirmation, and not (or not yet) confirmed: the bid that would win. */
+        provisional?: { submitter: string; amount: number };
+      }
     | {
         deal: boolean;
         /** The deal's unit price: with priced options, the adjusted price. */
@@ -526,11 +539,25 @@ export class Mattering {
     }
     const terms = bundle.termSheet ? { termSheet: termSheetHash(bundle.termSheet) } : {};
     if (bundle.mechanism === "sealed-bid-auction") {
-      const inputs = bundle.rounds[0] as AuctionInputs;
+      // A best-and-final round is judged with the round it follows; an accepted bid, with the proof of its acceptance.
+      const rounds = bundle.rounds as AuctionInputs[];
       const opener = bundle.fileKeys ? bidOpenerWithFileKeys(bundle.fileKeys) : identity ? bidOpenerAs(identity) : undefined;
-      const result = await verifyAuction(inputs, this.verifier, opener);
+      const extras: AuctionExtras = {};
+      if (rounds.length > 1) {
+        const first = await verifyAuction(rounds[0]!, this.verifier, opener);
+        if (!first.ok) return { ok: false, problem: `round 1: ${first.checks.find((c) => !c.ok)?.name ?? "the evidence does not check out"}` };
+        extras.follows = { policy: rounds[0]!.policy, result: first };
+      }
+      if (bundle.acceptance) extras.acceptance = bundle.acceptance;
+      const result = await verifyAuction(rounds.at(-1)!, this.verifier, opener, extras);
       if (!result.ok) return { ok: false, problem: result.checks.find((c) => !c.ok)?.name ?? "the evidence does not check out" };
-      const outcome = { winner: result.winner ? { submitter: result.winner.submitter, amount: result.winner.amount } : null, ...(result.reserveMet !== undefined ? { reserveMet: result.reserveMet } : {}) };
+      const outcome = {
+        winner: result.winner ? { submitter: result.winner.submitter, amount: result.winner.amount } : null,
+        ...(result.reserveMet !== undefined ? { reserveMet: result.reserveMet } : {}),
+        ...(result.acceptedAfterNoWinner ? { acceptedAfterNoWinner: true as const } : {}),
+        ...(result.confirmed ? { confirmed: true as const } : {}),
+        ...(result.provisional ? { provisional: { submitter: result.provisional.submitter, amount: result.provisional.amount } } : {}),
+      };
       const said = reported as { winner?: { amount: number } | null; reserveMet?: boolean } | null | undefined;
       return { ok: true, outcome, ...terms, ...(said ? { matchesReported: (said.winner?.amount ?? null) === (outcome.winner?.amount ?? null) && said.reserveMet === outcome.reserveMet } : {}) };
     }
@@ -560,12 +587,15 @@ export class Mattering {
     let fileKeys = bundle.fileKeys;
     if (!fileKeys && identity && bundle.rounds.length > 0) {
       try {
-        fileKeys = bundle.mechanism === "sealed-bid-auction" ? await discloseBids(bundle.rounds[0] as AuctionInputs, identity, this.verifier) : await discloseStep(bundle.rounds.at(-1) as StepInputs, identity, this.verifier);
+        fileKeys =
+          bundle.mechanism === "sealed-bid-auction"
+            ? Object.assign({}, ...(await Promise.all((bundle.rounds as AuctionInputs[]).map((round) => discloseBids(round, identity, this.verifier)))))
+            : await discloseStep(bundle.rounds.at(-1) as StepInputs, identity, this.verifier);
       } catch {
         fileKeys = undefined; // Malformed evidence: the checks themselves will say so.
       }
     }
-    return verifyAgreement(record, { ...options, evidence: { rounds: bundle.rounds, ...(fileKeys ? { fileKeys } : {}) } });
+    return verifyAgreement(record, { ...options, evidence: { rounds: bundle.rounds, ...(fileKeys ? { fileKeys } : {}), ...(bundle.acceptance ? { acceptance: bundle.acceptance } : {}) } });
   }
 
   /** @internal An agreement record, or null if the session has none (no deal yet, or none at all). */
