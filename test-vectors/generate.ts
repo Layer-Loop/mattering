@@ -65,7 +65,8 @@ import {
 import { acceptAgreement, agreementBody, agreementHash, negotiationAgreement, signAgreement } from "@mattering/core/agreement";
 import { fetchRelease } from "@mattering/core/drand-http";
 import { discloseStep, negotiationPolicyHash, prepareOffer, verifyNegotiationStep, withFileKeys, type StepInputs } from "@mattering/core/negotiation";
-import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, fileKeyOf, generateRecipientKeys, prepareBidTo, sealTo } from "@mattering/core/recipients";
+import { bidOpenerAs, bidOpenerWithFileKeys, discloseBids, fileKeyOf, generateRecipientKeys, prepareBidTo, prepareSealedReserve, sealTo } from "@mattering/core/recipients";
+import { AUCTION_POLICY_FORMAT_V5, acceptancePolicy, acceptanceText, prepareStatement, type AcceptanceProof, type AuctionPolicyV5 } from "@mattering/core";
 import { TestBeacon, TestClock } from "@mattering/core/testing";
 import { WitnessService, memoryStore } from "@mattering/witness";
 
@@ -271,6 +272,61 @@ async function witnessWorld(name: string) {
       bids: result.bids.map((b) => ({ submitter: b.submitter, amount: b.amount, status: b.status })),
       checks: result.checks.map((c) => c.name),
       withoutKeys: { ok: outsider.ok, bids: outsider.bids.map((b) => b.status) },
+    },
+  });
+}
+
+// --- a tender with a sealed reserve that no bid meets, and an acceptance (policy version 5) ------
+{
+  const { clock, cosigner, service } = await witnessWorld("tender");
+  const organiser = await generateRecipientKeys();
+  const organiserKey = generateKeyPair(secret("tender organiser"));
+  const terms: AuctionPolicyV5 = { format: AUCTION_POLICY_FORMAT_V5, auctionId: "test-vector-larkfield-rise-phase-2", unit: "GBP", beacon: beacon.info, closeRound: 100, releaseRound: 110, witness: service.publicKey, origin: service.origin, logFrom: 0, cosigners: [cosigner.vkey], cosignerThreshold: 1, minBid: 250_000, maxBid: 400_000, rule: "lowest-bid", recipients: [organiser.recipient], tieBreak: "release-round-signature", acceptance: { organiser: organiserKey.publicKey, untilRound: 200, which: "best" } };
+  const { sealedReserve, blinding: reserveBlinding } = await prepareSealedReserve(terms, 340_000);
+  const policy: AuctionPolicyV5 = { ...terms, sealedReserve };
+  await service.registerPolicy(policy);
+  const merchants = ["halden", "brannock"].map((n) => generateKeyPair(secret(`merchant ${n}`)));
+  for (const [i, amount] of [352_000, 347_000].entries()) {
+    const bid = await prepareBidTo(policy, amount, merchants[i]!);
+    await service.submit(bid.submission, bid.envelope);
+  }
+  clock.advanceTo(100);
+  await service.tick();
+  clock.advanceTo(110);
+  await service.tick();
+  const evidence = (await service.evidence(policyHash(policy))) as unknown as AuctionInputs;
+  const noWinner = await verifyAuction(evidence, testVerifier, bidOpenerAs(organiser.identity));
+  if (!noWinner.ok || noWinner.reserveMet !== false) throw new Error(`the tender vector should have no winner: ${JSON.stringify(noWinner.checks)}`);
+  // The organiser accepts the best bid in the window the terms gave: an entry under that bid's acceptance
+  // policy. The log is cosigned at once, which proves the acceptance without waiting for the window to close.
+  const best = noWinner.bids.find((b) => b.submitter === merchants[1]!.publicKey)!;
+  const window = acceptancePolicy(policy, best.envelopeId, service.size);
+  await service.registerPolicy(window);
+  const statement = await prepareStatement(window, acceptanceText(policy, best.envelopeId), organiserKey);
+  await service.submit(statement.submission, statement.envelope);
+  clock.advanceTo(150);
+  const acceptance: AcceptanceProof = { policy: window, ...(await service.witnessedLog(evidence.closing.size, [cosigner.vkey])) };
+  const result = await verifyAuction(evidence, testVerifier, bidOpenerAs(organiser.identity), { acceptance });
+  if (!result.ok || !result.acceptedAfterNoWinner) throw new Error(`the acceptance vector does not verify: ${JSON.stringify(result.checks)}`);
+  const fileKeys = await discloseBids(evidence, organiser.identity, testVerifier);
+  write("auction-v5.json", "A tender under policy version 5: the lowest bid wins, the reserve of 340,000 GBP is sealed to the organiser (a commitment and an envelope in the policy), and the organiser may accept the best bid until round 200 if no bid wins. Both bids are above the reserve, so there is no winner; the organiser then accepts the best bid, 347,000, with an entry in the log under that bid's acceptance policy, derived from the auction and the bid. The acceptance proof is the log after the auction's close, up to a checkpoint the cosigner cosigned at round 150. With the organiser's identity or its file keys, and the acceptance proof, the result is the accepted bid, proven by round 150; without the proof, no winner; without keys, the reserve and the bids are unresolved.", {
+    beacon: "testBeacon",
+    policyHash: policyHash(policy),
+    organiser,
+    reserveOpening: { amount: 340_000, blinding: reserveBlinding },
+    evidence,
+    acceptance,
+    fileKeys,
+    expected: {
+      ok: true,
+      reserve: result.reserve,
+      reserveMet: result.reserveMet,
+      acceptance: result.acceptance,
+      acceptedAfterNoWinner: true,
+      winner: { submitter: result.winner!.submitter, amount: result.winner!.amount },
+      bids: result.bids.map((b) => ({ submitter: b.submitter, amount: b.amount, status: b.status })),
+      checks: result.checks.map((c) => c.name),
+      withoutAcceptance: { winner: null, reserveMet: noWinner.reserveMet },
     },
   });
 }

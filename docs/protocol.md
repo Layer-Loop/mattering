@@ -249,6 +249,73 @@ For buying, funding and procurement, policy version 4 adds four fields. Its hash
 
 The witness service accepts version 4 and gives no result of its own for an auction sealed to recipients, as it cannot read the bids.
 
+### 7.2 Version 5: a sealed reserve, the organiser's acceptance, best and final
+
+For tenders, policy version 5 adds three optional terms to version 4, each fixed in the policy before any bid. Its hash uses the same label; versions 3 and 4 verify exactly as before.
+
+```text
+{ format: "mattering.auction-policy/5", …every version 4 field…,
+  sealedReserve?: { commitment, envelope },
+  acceptance?: { organiser, untilRound, which, confirm? },
+  follows?: { policyHash, bidders } }
+```
+
+**Sealed reserve.** A reserve the bidders know exists but cannot read. `commitment` is a Pedersen commitment to the reserve, as for bids (section 7). `envelope` is a version 2 envelope for the release round, sealed to exactly the policy's `recipients`, with context `{ kind: "mattering.reserve/1", auctionId }`, holding as canonical JSON:
+
+```text
+{ format: "mattering.reserve/1", auctionId, amount, blinding }
+```
+
+A policy with `sealedReserve` must name recipients and must not also have `reserve`. Because the envelope is part of the policy, it is fixed before any bid and cannot go missing.
+
+After step 4 of section 7, a judge that can open the bids opens the reserve and requires: the envelope checks out for this policy; the payload is canonical, names this `auctionId`, and opens `commitment`; `minBid ≤ amount ≤ maxBid`. Then:
+
+- **Valid:** as version 4's reserve: no winner unless the best valid bid reaches it.
+- **Invalid:** the auction is judged **as if there were no reserve**, and the result says why. An organiser who seals a bad reserve is bound to the best bid, not freed from it.
+- **Unresolved** (the judge cannot open it): the auction has no result, as for unresolved bids.
+
+The result reports `reserveMet`, and the amount only to a judge that opened the reserve. A recipient discloses the reserve's file key with the bids'.
+
+**The organiser's acceptance.** `organiser` is an Ed25519 key used for nothing else, `untilRound` a beacon round after the release round, `which` is `"best"` or `"any"`, and `confirm`, if present, is `true`. The organiser may accept a valid bid until `untilRound`:
+
+- **When no bid wins** because the reserve was not met, an acceptance makes a deal at the bid accepted (the best one only, under `"best"`). Every valid bid is binding until `untilRound`.
+- **With `confirm`,** a winning bid is a conditional award: it is final only once the organiser accepts that bid in the window, and it lapses otherwise. Until then the result names it `provisional`, with no `winner`. Accepting any other bid does not confirm it.
+
+To accept bid *B*, the organiser logs any submission signed with `organiser` under *B*'s **acceptance policy**, a statement policy (section 8) derived from the auction and *B* so that none of its terms can be chosen later:
+
+```text
+{ format: "mattering.statement-policy/3",
+  topic: "mattering.acceptance/1 " + policyHash + " " + envelopeId(B),
+  beacon, witness, origin, cosigners, cosignerThreshold (the auction's),
+  closeRound: untilRound, releaseRound: untilRound + 1, logFrom (free) }
+```
+
+The policy names the bid; what the entry seals is not judged, so nothing has to open. (Mattering seals the canonical JSON `{ format: "mattering.acceptance/1", auction: policyHash, envelopeId }`.) Only the organiser key's **first entry in the log after the auction's closing checkpoint** counts, whatever it is: a later one cannot come before it.
+
+**Proof of an acceptance.** The proof is complete as soon as the log has been cosigned after the acceptance, not when the window closes:
+
+```text
+{ policy,            // the acceptance policy of the organiser's first entry
+  entries,           // the log from the auction's closing checkpoint's size to the checkpoint's
+  checkpoint }       // a checkpoint of the log, signed by the witness, with cosignature lines
+```
+
+Given the auction's own evidence, a judge requires: the checkpoint is for the auction's `origin` and signed by its `witness`; the auction's prefix and log up to its close, followed by `entries`, give exactly the checkpoint's size and root; and at least `cosignerThreshold` of the auction's cosigners cosigned it at a time before `untilRound`'s. With no cosigners that rests on the witness, which refuses entries under the acceptance policy once its close round is due (section 6). Then the organiser's first entry in `entries`, if any, must have a valid signature and name `policy`'s hash, and `policy` must be exactly the derived acceptance policy of a bid of this auction (any `logFrom`); otherwise the acceptance is invalid. An acceptance of a bid that is not valid, or not the best under `"best"`, is invalid too. The acceptance is **proven by** the first beacon round at or after the `cosignerThreshold`-th earliest such cosignature (the release round when there are no cosigners, and never earlier than it).
+
+A deal by acceptance after no winner is marked `acceptedAfterNoWinner`, with `reserveMet` still false; a confirmed winner is marked `confirmed`. A proof that does not hold leaves the result unresolved; without a proof, the result is no winner (or, with `confirm`, the provisional award).
+
+The witness service serves the log from a size to its end with a checkpoint cosigned at once by as many cosigners as answer (`witnessedLog`); a cosigner it asked within the last 3 seconds is asked on a later call.
+
+**Best and final.** `follows` names the policy hash of an auction that ended with no winner, and the bidders invited to this one (their Ed25519 keys, sorted, each once). Each must bid with the key it used in the auction followed. A judge needs that auction's policy and its verified result, and requires the same `unit`, `rule` and `termSheet`. Then:
+
+- a bid from a key not in `bidders` is **invalid**;
+- a bid worse than the same bidder's valid bid in the auction followed (higher, for `"lowest-bid"`) is **invalid**;
+- an invited bidder with no valid bid here keeps its earlier valid bid, which is judged with this auction's bids, marked `carried`, with the earlier auction's index and envelope id.
+
+What bidders are told between the two auctions is not part of the protocol. Mattering's venue tells every invited bidder the same: that no bid was within the ceiling, that this is the final round, and that its earlier bid stands if it does not bid again.
+
+Test vectors: `auction-v5.json` (a sealed reserve no bid meets, and the organiser's acceptance of the best bid, proven by a checkpoint cosigned at round 150 of a window that closes at round 200).
+
 ## 8. Sealed statements and the registry
 
 A **statement** is text committed before a deadline and opened for everyone at a set round: a prediction, a decision, an answer.

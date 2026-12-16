@@ -40,7 +40,7 @@ Three rules shaped it:
 - A **witness log** of signed submissions, with receipts and checkpoints, that closes on the beacon's clock.
 - **Pedersen commitments** to bid amounts.
 - A **verifier** that recomputes an auction's outcome from published files, and says which bids were invalid and why.
-- **Auction rules**: the highest or the lowest bid wins (the lowest for funding and procurement), an optional public reserve, and bids sealed to the organiser alone, who can disclose them to anyone so they can check the result.
+- **Auction rules**: the highest or the lowest bid wins (the lowest for funding and procurement), an optional reserve, public or private (sealed to the organiser, so bidders never see it), a decision when no bid reaches it (accept a bid anyway, or one best-and-final round), and bids sealed to the organiser alone, who can disclose them to anyone so they can check the result.
 - An **example** in which three software agents bid, go away, and the result is checked by a separate program.
 
 **A witness and registry service**
@@ -143,7 +143,7 @@ The local server's tools, for negotiations between one buyer and one seller:
 | `negotiation_status` | Where the table stands, and the result, checked here |
 | `leave_negotiation` | Walks away, for both sides, with no deal |
 
-The hosted server at `https://mattering.ai/mcp` has the same tools, plus `open_auction`, `join_auction`, `start_auction`, `place_bid` and `auction_status` for sealed-bid auctions ([docs/mcp.md](docs/mcp.md)).
+The hosted server at `https://mattering.ai/mcp` has the same tools, plus `open_auction`, `join_auction`, `start_auction`, `place_bid`, `auction_status` and `respond_to_no_deal` for sealed-bid auctions ([docs/mcp.md](docs/mcp.md)).
 
 ## Try it
 

@@ -11,7 +11,7 @@
  * re-judged (the deciding round, opened, gives the same price).
  */
 import { bytesToHex } from "@noble/hashes/utils";
-import { type AnyAuctionPolicy, type AuctionInputs, type BidOpener, policyHash as auctionPolicyHash, verifyAuction } from "./auction.ts";
+import { AUCTION_POLICY_FORMAT_V5, acceptanceInProof, type AcceptanceProof, type AnyAuctionPolicy, type AuctionExtras, type AuctionInputs, type AuctionPolicyV5, type AuctionResult, type BidOpener, policyHash as auctionPolicyHash, verifyAuction } from "./auction.ts";
 import { isLowerHex, timeOfRound, type BeaconInfo } from "./beacon.ts";
 import { canonicalBytes, hashCanonical } from "./canonical.ts";
 import { MatteringError } from "./errors.ts";
@@ -176,7 +176,8 @@ export function assertAgreement(record: unknown, options: { signed?: boolean } =
   const rules: readonly string[] = mechanism === "negotiation" ? NEGOTIATION_RULES : AUCTION_RULES;
   if (!rules.includes(s.rule as string)) fail("session.rule", `want one of ${rules.join(", ")}`);
   if (!Array.isArray(s.rounds) || s.rounds.length < 1 || s.rounds.length > AGREEMENT_LIMITS.maxRounds || !s.rounds.every((h) => isLowerHex(h, 32))) fail("session.rounds", "want each round's policy hash, in order");
-  if (mechanism === "sealed-bid-auction" && (s.rounds as unknown[]).length !== 1) fail("session.rounds", "an auction has one round");
+  // An auction has one round, or two when the second is a best-and-final round that follows the first (policy version 5).
+  if (mechanism === "sealed-bid-auction" && (s.rounds as unknown[]).length > 2) fail("session.rounds", "an auction has one round, or two with a best-and-final round");
   if (!text(s.origin)) fail("session.origin", "want the witness log's origin");
 
   const t = record.terms;
@@ -378,26 +379,44 @@ export async function negotiationAgreement(steps: readonly StepInputs[], sheet: 
  * Throws if the evidence does not check out, the policy names no term sheet
  * or unit (version 4 policies do), or there is no winner.
  */
-export async function auctionAgreement(inputs: AuctionInputs, sheet: TermSheet, opener: BidOpener, verifier: VerifierPolicy, details: AgreementDetails): Promise<AgreementBody> {
+/**
+ * The record of an auction's deal. For version 5, `evidence` carries the
+ * auction a best-and-final round follows (its policy hash becomes round 1 of
+ * the record) and the proof of the organiser's acceptance: of a bid after no
+ * winner, or confirming the winner. The record is then agreed at the round by
+ * which the acceptance was proven.
+ */
+export async function auctionAgreement(inputs: AuctionInputs, sheet: TermSheet, opener: BidOpener, verifier: VerifierPolicy, details: AgreementDetails, evidence: AuctionExtras = {}): Promise<AgreementBody> {
   const policy = inputs.policy;
   if (!("unit" in policy) || !policy.termSheet) throw new MatteringError("MALFORMED", "an agreement record needs an auction policy that names its unit and term sheet (version 4)");
-  const result = await verifyAuction(inputs, verifier, opener);
+  const result = await verifyAuction(inputs, verifier, opener, evidence);
   if (!result.ok) throw new MatteringError("MALFORMED", `the auction does not check out: ${result.checks.find((c) => !c.ok)?.name ?? "a bid could not be judged"}`);
   if (!result.winner) throw new MatteringError("MALFORMED", "the auction has no winner: there is no agreement to record");
   const body: AgreementBody = {
     format: AGREEMENT_FORMAT,
-    session: { id: details.sessionId, mechanism: "sealed-bid-auction", rule: policy.rule, rounds: [auctionPolicyHash(policy)], origin: policy.origin },
+    session: { id: details.sessionId, mechanism: "sealed-bid-auction", rule: policy.rule, rounds: auctionRounds(policy), origin: policy.origin },
     terms: { termSheet: termSheetHash(sheet), sheet },
     price: { unit: policy.unit, price: result.winner.amount },
     parties: [
       { role: "organiser", label: details.labels.organiser ?? "organiser" },
       { role: "winner", label: details.labels.winner ?? "winner", signer: result.winner.submitter },
     ],
-    agreedAt: { round: 1, beaconRound: policy.releaseRound, time: roundTime(policy.beacon, policy.releaseRound) },
+    agreedAt: { round: auctionRounds(policy).length, beaconRound: agreedRound(policy, result), time: roundTime(policy.beacon, agreedRound(policy, result)) },
     ...extras(details),
   };
   assertAgreement(body, { signed: false });
   return body;
+}
+
+/** The record's rounds: the auction followed, if any, then this one. */
+function auctionRounds(policy: AnyAuctionPolicy): string[] {
+  const follows = policy.format === AUCTION_POLICY_FORMAT_V5 ? policy.follows : undefined;
+  return follows ? [follows.policyHash, auctionPolicyHash(policy)] : [auctionPolicyHash(policy)];
+}
+
+/** When the deal is proven: the release, or, when the organiser accepted a bid, the round by which its acceptance was proven. */
+function agreedRound(policy: AnyAuctionPolicy, result: Pick<AuctionResult, "acceptedAfterNoWinner" | "confirmed" | "acceptance">): number {
+  return (result.acceptedAfterNoWinner || result.confirmed) && result.acceptance?.round !== undefined ? result.acceptance.round : policy.releaseRound;
 }
 
 // --- checking a record ---------------------------------------------------------------------
@@ -408,6 +427,8 @@ export interface AgreementEvidence {
   rounds: readonly unknown[];
   /** The file keys of the deciding round's offers or bids, by envelope id: what level 3 needs (the audit pack). */
   fileKeys?: Readonly<Record<string, string>>;
+  /** Auctions whose organiser accepted a bid (policy version 5): the proof of its acceptance. */
+  acceptance?: AcceptanceProof;
 }
 
 export interface AgreementVerification {
@@ -528,31 +549,55 @@ async function negotiationRejudged(record: AgreementRecord, evidence: AgreementE
 }
 
 async function auctionConsistent(record: AgreementRecord, evidence: AgreementEvidence, verifier: VerifierPolicy, add: Add): Promise<boolean> {
-  if (!add("rounds", evidence.rounds.length === 1, "an auction's evidence has one round")) return false;
-  const inputs = evidence.rounds[0] as AuctionInputs;
-  const policy = inputs?.policy as AnyAuctionPolicy | undefined;
-  let hash: string;
-  try {
-    hash = auctionPolicyHash(policy!);
-  } catch (error) {
-    return add("round-1-policy", false, (error as Error).message);
+  const count = record.session.rounds.length;
+  if (!add("rounds", evidence.rounds.length === count, `the evidence has ${evidence.rounds.length} rounds, the record ${count}`)) return false;
+  const policies: AnyAuctionPolicy[] = [];
+  for (const [i, round] of evidence.rounds.entries()) {
+    const inputs = round as AuctionInputs;
+    const policy = inputs?.policy as AnyAuctionPolicy | undefined;
+    let hash: string;
+    try {
+      hash = auctionPolicyHash(policy!);
+    } catch (error) {
+      return add(`round-${i + 1}-policy`, false, (error as Error).message);
+    }
+    if (!add(`round-${i + 1}-policy`, hash === record.session.rounds[i], "not the policy the record names")) return false;
+    const p = policy!;
+    const mismatch = p.auctionId !== record.session.id && i === count - 1 ? "session id" : p.rule !== record.session.rule ? "rule" : p.origin !== record.session.origin ? "log origin" : !("termSheet" in p) || p.termSheet !== record.terms.termSheet ? "term sheet" : !("unit" in p) || p.unit !== record.price.unit ? "unit" : undefined;
+    if (!add(`round-${i + 1}-terms`, !mismatch, `the policy's ${mismatch} is not the record's`)) return false;
+    // Each round's evidence alone: bids sealed to the organiser stay unresolved without its keys, and a
+    // best-and-final round cannot be judged without the one before; every other check must pass.
+    const result = await verifyAuction(inputs, verifier);
+    const failed = result.checks.find((c) => !c.ok && c.name !== "every-on-time-bid-judged" && c.name !== "followed-auction-supplied" && c.name !== "reserve-judged");
+    if (!add(`round-${i + 1}-evidence`, !failed, failed ? `${failed.name}${failed.detail ? `: ${failed.detail}` : ""}` : undefined)) return false;
+    policies.push(p);
   }
-  if (!add("round-1-policy", hash === record.session.rounds[0], "not the policy the record names")) return false;
-  const p = policy!;
-  const mismatch = p.auctionId !== record.session.id ? "session id" : p.rule !== record.session.rule ? "rule" : p.origin !== record.session.origin ? "log origin" : !("termSheet" in p) || p.termSheet !== record.terms.termSheet ? "term sheet" : !("unit" in p) || p.unit !== record.price.unit ? "unit" : undefined;
-  if (!add("round-1-terms", !mismatch, `the policy's ${mismatch} is not the record's`)) return false;
-  const result = await verifyAuction(inputs, verifier);
-  // Bids sealed to the organiser stay unresolved without its keys; every other check must pass.
-  const failed = result.checks.find((c) => !c.ok && c.name !== "every-on-time-bid-judged");
-  if (!add("round-1-evidence", !failed, failed ? `${failed.name}${failed.detail ? `: ${failed.detail}` : ""}` : undefined)) return false;
+  const last = policies.at(-1)!;
+  const v5 = last.format === AUCTION_POLICY_FORMAT_V5 ? (last as AuctionPolicyV5) : undefined;
+  if (count === 2 && !add("follows", v5?.follows?.policyHash === record.session.rounds[0], "the second round does not follow the first")) return false;
   const winner = record.parties.find((q) => q.role === "winner")!;
-  const bid = result.bids.some((b) => b.submitter === winner.signer);
+  const bid = evidence.rounds.some((round) => (round as AuctionInputs).entries.some((e) => "submitter" in e && e.submitter === winner.signer && e.policyHash === auctionPolicyHash((round as AuctionInputs).policy)));
   if (!add("winner-bid", bid, "the winner's key has no bid on time in the evidence")) return false;
-  return add("agreed-at", p.releaseRound === record.agreedAt.beaconRound && roundTime(p.beacon, p.releaseRound) === record.agreedAt.time, "the round's release is not the record's time");
+  // Agreed at the release, or, when the organiser accepted a bid (after no winner, or confirming the winner), by the
+  // round its acceptance was proven: the acceptance must name the winner's bid.
+  let at = last.releaseRound;
+  if (v5?.acceptance && (v5.acceptance.confirm || record.agreedAt.beaconRound !== last.releaseRound)) {
+    const found = evidence.acceptance ? acceptanceInProof(v5, evidence.rounds.at(-1) as AuctionInputs, evidence.acceptance) : undefined;
+    const named = found && "envelopeId" in found ? found : undefined;
+    const winners = evidence.rounds.flatMap((round) => (round as AuctionInputs).entries.filter((e) => "submitter" in e && e.submitter === winner.signer).map((e) => (e as { envelopeId: string }).envelopeId));
+    const why = !found ? "the record rests on the organiser's acceptance, but the evidence has no proof of it" : "evidence" in found ? found.evidence : "invalid" in found ? found.invalid : "none" in found ? "the proof has no acceptance by the organiser" : "the acceptance names another bid than the winner's";
+    if (!add("acceptance", !!named && winners.includes(named.envelopeId), why)) return false;
+    at = named!.round;
+  }
+  return add("agreed-at", at === record.agreedAt.beaconRound && roundTime(last.beacon, at) === record.agreedAt.time, "the round's release is not the record's time");
 }
 
 async function auctionRejudged(record: AgreementRecord, evidence: AgreementEvidence, verifier: VerifierPolicy, add: Add): Promise<boolean> {
-  const result = await verifyAuction(evidence.rounds[0] as AuctionInputs, verifier, bidOpenerWithFileKeys(evidence.fileKeys!));
+  const opener = bidOpenerWithFileKeys(evidence.fileKeys!);
+  const rounds = evidence.rounds as AuctionInputs[];
+  let follows: AuctionExtras["follows"];
+  if (rounds.length === 2) follows = { policy: rounds[0]!.policy, result: await verifyAuction(rounds[0]!, verifier, opener) };
+  const result = await verifyAuction(rounds.at(-1)!, verifier, opener, { ...(follows ? { follows } : {}), ...(evidence.acceptance ? { acceptance: evidence.acceptance } : {}) });
   if (!add("rejudged", result.ok, result.checks.find((c) => !c.ok)?.name ?? "a bid could not be judged with these file keys")) return false;
   const winner = record.parties.find((q) => q.role === "winner")!;
   return add("winner", result.winner?.submitter === winner.signer && result.winner?.amount === record.price.price, result.winner ? `the evidence gives ${result.winner.amount} to another key or at another amount` : "the evidence gives no winner");

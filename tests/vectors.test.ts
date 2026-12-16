@@ -46,6 +46,8 @@ import {
   verifyNoteSignature,
   verifyRelease,
   type AuctionInputs,
+  type AcceptanceProof,
+  type AuctionPolicyV5,
   type BeaconInfo,
   type Envelope,
   type MandateOpening,
@@ -185,6 +187,27 @@ test("vectors: a funding auction with bids sealed to the organiser gives the rec
   assert.deepEqual((await verifyAuction(evidence, testPolicy, bidOpenerWithFileKeys(v.fileKeys))).winner, asOrganiser.winner, "the disclosed keys give the same winner");
   const outsider = await verifyAuction(evidence, testPolicy);
   assert.deepEqual({ ok: outsider.ok, bids: outsider.bids.map((b) => b.status) }, v.expected.withoutKeys);
+});
+
+test("vectors: a tender with a sealed reserve and an acceptance gives the recorded result", async () => {
+  const v = load("auction-v5.json");
+  const evidence = v.evidence as AuctionInputs;
+  const acceptance = v.acceptance as AcceptanceProof;
+  const asOrganiser = await verifyAuction(evidence, testPolicy, bidOpenerAs(v.organiser.identity), { acceptance });
+  assert.equal(asOrganiser.ok, true);
+  assert.deepEqual(asOrganiser.checks.map((c) => c.name), v.expected.checks);
+  assert.deepEqual(asOrganiser.reserve, v.expected.reserve);
+  assert.equal(asOrganiser.reserveMet, v.expected.reserveMet);
+  assert.deepEqual(asOrganiser.acceptance, v.expected.acceptance);
+  assert.equal(asOrganiser.acceptedAfterNoWinner, true);
+  assert.deepEqual({ submitter: asOrganiser.winner!.submitter, amount: asOrganiser.winner!.amount }, v.expected.winner);
+  assert.deepEqual(asOrganiser.bids.map((b) => ({ submitter: b.submitter, amount: b.amount, status: b.status })), v.expected.bids);
+  assert.ok(opensTo((evidence.policy as AuctionPolicyV5).sealedReserve!.commitment, v.reserveOpening.amount, v.reserveOpening.blinding), "the published opening opens the policy's commitment");
+  assert.deepEqual((await verifyAuction(evidence, testPolicy, bidOpenerWithFileKeys(v.fileKeys), { acceptance })).winner, asOrganiser.winner, "the disclosed keys give the same result");
+  const without = await verifyAuction(evidence, testPolicy, bidOpenerAs(v.organiser.identity));
+  assert.deepEqual({ winner: without.winner ?? null, reserveMet: without.reserveMet }, v.expected.withoutAcceptance);
+  const outsider = await verifyAuction(evidence, testPolicy);
+  assert.equal(outsider.ok, false, "without keys the bids and the reserve stay sealed");
 });
 
 test("vectors: a negotiation step under mandates gives the recorded outcome", async () => {
