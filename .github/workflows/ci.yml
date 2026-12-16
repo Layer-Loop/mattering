@@ -1,0 +1,74 @@
+# Checks every pull request and every push to main: the types, then the
+# tests. Branch protection on main requires these checks to pass.
+#
+# The live tests (npm run test:live), which reach drand and the public
+# witnesses, are not run here: they depend on services outside this
+# repository.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Types and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  integrations:
+    name: Integration (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [n8n, zapier]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            integrations/${{ matrix.package }}/package-lock.json
+      # The n8n node's tests import the engine from the repository root.
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: integrations/${{ matrix.package }}
+      - if: matrix.package == 'n8n'
+        run: npm run lint && npm run build
+        working-directory: integrations/n8n
+      - run: npm test
+        working-directory: integrations/${{ matrix.package }}
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The engine's own dependencies, as installed by its packages' users. High and critical fail.
+      - run: npm audit --omit=dev --audit-level=high
