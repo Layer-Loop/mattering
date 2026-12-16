@@ -2,6 +2,18 @@
 
 The npm packages, `@mattering/core`, `@mattering/client` and `@mattering/mcp`, released together. Proof of concept, not security reviewed.
 
+## Unreleased: auction policy version 5
+
+**`@mattering/core`**
+
+- Auction policy version 5 ([protocol.md section 7.2](docs/protocol.md)), for tenders. Versions 3 and 4 verify as before.
+  - **A sealed reserve:** a commitment and an envelope sealed to the recipients, fixed in the policy before any bid. Bidders know there is one, never its amount. `prepareSealedReserve` in `@mattering/core/recipients`. An invalid reserve is judged as no reserve.
+  - **Acceptance when no bid wins:** the organiser may accept a valid bid (the best only, or any, as the terms say) until a beacon round, as a statement under the acceptance policy derived from the auction (`acceptancePolicy`, `acceptanceText`). The result marks it `acceptedAfterNoWinner`.
+  - **Best and final:** `follows` names the auction continued and the bidders invited. Uninvited bids and bids worse than the bidder's own earlier bid are invalid; an invited bidder that does not bid again keeps its earlier bid (`carried`).
+- `verifyAuction` takes a fourth argument, `{ follows, acceptance }`, for that evidence. `discloseBids` also discloses a sealed reserve's file key.
+- The witness service accepts version 5 policies.
+- Test vector `auction-v5.json`.
+
 ## 0.4.1 (mcp), 10 December 2026
 
 `@mattering/core` (0.4.0) and `@mattering/client` (0.6.0) are unchanged.

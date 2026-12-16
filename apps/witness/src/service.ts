@@ -8,6 +8,7 @@
 import {
   MatteringError,
   AUCTION_POLICY_FORMAT,
+  AUCTION_POLICY_FORMAT_V5,
   POLICY_FORMAT,
   bidRecipients,
   STATEMENT_POLICY_FORMAT,
@@ -176,7 +177,7 @@ export interface EvidenceBundle {
 
 function describe(policy: unknown): { hash: string; kind: PolicyKind } {
   const format = (policy as { format?: unknown } | null)?.format;
-  if (format === POLICY_FORMAT || format === AUCTION_POLICY_FORMAT) return { hash: policyHash(policy as AnyAuctionPolicy), kind: "auction" };
+  if (format === POLICY_FORMAT || format === AUCTION_POLICY_FORMAT || format === AUCTION_POLICY_FORMAT_V5) return { hash: policyHash(policy as AnyAuctionPolicy), kind: "auction" };
   if (format === STATEMENT_POLICY_FORMAT) return { hash: statementPolicyHash(policy as StatementPolicy), kind: "statements" };
   if (format === NEGOTIATION_POLICY_FORMAT) return { hash: negotiationPolicyHash(policy as NegotiationPolicy), kind: "negotiation" };
   throw new MatteringError("MALFORMED", "unknown policy format");

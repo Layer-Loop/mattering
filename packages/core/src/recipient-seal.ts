@@ -11,7 +11,10 @@
  */
 import { bytesToHex } from "@noble/hashes/utils";
 import { RECIPIENT_ENVELOPE_FORMAT, assertRecipients, envelopeId, isRecipientEnvelope, type Envelope } from "./envelope.ts";
-import { bidRecipients, policyHash, prepareBidWith, suppliedEnvelope, type AnyAuctionPolicy, type AuctionInputs, type BidOpener, type PreparedBid } from "./auction.ts";
+import { RESERVE_FORMAT, bidRecipients, policyHash, prepareBidWith, reserveContext, suppliedEnvelope, type AnyAuctionPolicy, type AuctionInputs, type BidOpener, type PreparedBid, type SealedReserve } from "./auction.ts";
+import type { BeaconInfo } from "./beacon.ts";
+import { canonicalBytes } from "./canonical.ts";
+import { commit, randomBlinding } from "./commitment.ts";
 import type { KeyPair } from "./signing.ts";
 import type { Release } from "./beacon.ts";
 import { MatteringError } from "./errors.ts";
@@ -147,5 +150,33 @@ export async function discloseBids(inputs: AuctionInputs, identity: string, veri
       // Not openable with this identity: nothing to disclose for it.
     }
   }
+  // Version 5: the sealed reserve, so the auditor can judge it too.
+  const sealed = "sealedReserve" in inputs.policy ? inputs.policy.sealedReserve : undefined;
+  if (sealed) {
+    try {
+      keys[envelopeId(sealed.envelope)] = await fileKeyOf(sealed.envelope, inputs.release, identity, { acceptedBeacons: verifier.acceptedBeacons });
+    } catch {
+      // Not openable with this identity.
+    }
+  }
   return keys;
 }
+
+// --- a reserve sealed to the recipients (policy version 5) -------------------------
+
+/**
+ * Seal an auction's reserve for its policy: a commitment that fixes the
+ * amount, and the amount itself sealed to the release round and to the
+ * recipients, so only they can read it once bidding has closed. Put the result
+ * in the policy as `sealedReserve` before anyone bids. Keep `blinding` only if
+ * you need to show the reserve later without the recipients' keys.
+ */
+export async function prepareSealedReserve(terms: { auctionId: string; beacon: BeaconInfo; releaseRound: number; recipients: readonly string[] }, amount: number): Promise<{ sealedReserve: SealedReserve; blinding: string }> {
+  if (!Number.isSafeInteger(amount) || amount < 0) throw new MatteringError("MALFORMED", "reserve: want a whole number");
+  if (terms.recipients.length === 0) throw new MatteringError("MALFORMED", "a sealed reserve needs recipients");
+  const blinding = randomBlinding();
+  const payload = canonicalBytes({ format: RESERVE_FORMAT, auctionId: terms.auctionId, amount, blinding });
+  const envelope = await sealTo({ payload, round: terms.releaseRound, beacon: terms.beacon, context: reserveContext(terms.auctionId), recipients: terms.recipients });
+  return { sealedReserve: { commitment: commit(amount, blinding), envelope }, blinding };
+}
+
