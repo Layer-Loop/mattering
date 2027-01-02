@@ -2,7 +2,7 @@
 
 A small HTTP service that keeps the witness log, enforces deadlines on the beacon's clock, collects cosignatures from transparency-log witnesses, stores envelopes, and publishes everything a verifier needs. The registry is the same service read as a public record.
 
-**Status: experimental and unreviewed.** It is tested on localhost against a simulated beacon. Its first run against live drand found a deadline bug, since fixed. It is built to run one log for a long time, shared by many policies, and the demonstration at mattering.ai is set up to do so (see [showcase.md](showcase.md)). It has not yet run that way for long, and no public witness cosigns it.
+**Status: experimental and unreviewed.** It is tested on localhost against a simulated beacon. Its first run against live drand found a deadline bug, since fixed. It is built to run one log for a long time, shared by many policies, and the demonstration at mattering.ai is set up to do so (see [showcase.md](showcase.md)). It has run that way only since November 2026; three public witnesses have cosigned it since December 2026.
 
 ## Running it
 
@@ -26,7 +26,7 @@ npm run cosigner
 
 Both use drand quicknet. Each prints its verifier key at start: the witness prints its log's key, which a cosigner needs in `MATTERING_LOGS`, and the cosigner prints its own, which a policy names. A cosigner is only worth anything if someone other than the witness's operator runs it.
 
-The witness talks to cosigners with the C2SP tlog-witness protocol, so a cosigner can be the one in this repository or any witness that speaks that protocol, including those on the public witness network. A public witness has to be configured with the log's origin and key first; on that network a maintainer approves each log. That has not been tried. ML-DSA-44 cosignatures, which the protocol recommends, are not supported yet.
+The witness talks to cosigners with the C2SP tlog-witness protocol, so a cosigner can be the one in this repository or any witness that speaks that protocol, including those on the public witness network. A public witness has to be configured with the log's origin and key first; on that network a maintainer approves each log. The shared log at mattering.ai/log is cosigned this way. ML-DSA-44 cosignatures, which the protocol recommends, are not supported yet.
 
 To see the whole thing work, including an auction and a round of sealed predictions:
 
@@ -101,4 +101,4 @@ None of this is done:
 - **Scale.** Measured on this machine, 100,000 entries held as objects took about 58 MB, which is why the service keeps only their hashes, about 3 MB. Nothing has been load-tested. A start reads every leaf hash, and the registry view reads the whole log.
 - **Transport.** Plain HTTP. Put it behind TLS.
 - **Operations.** No monitoring, no key rotation, no plan for what a compromised key means for past receipts.
-- **Independent cosigners.** The design needs cosigners run by other parties. The formats now allow witnesses on the public witness network to be those parties, and the shared log at mattering.ai/log has been accepted onto that network's testing list, but no public witness has cosigned it yet, so the only cosigner that has run is this repository's own.
+- **Independent cosigners.** The design needs cosigners run by other parties. Since December 2026 the shared log at mattering.ai/log has been cosigned by three public witnesses from the Witness Network, none run by us (`witness.stagemole.eu`, `staging.witness.transparency.goog/ring-any-bells` and `markovianprotocol.com/witness`). Any other deployment has to arrange its own: until it does, its only cosigner is this repository's, run by the same operator.

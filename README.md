@@ -3,7 +3,7 @@
 > **Proof of concept. Not yet security reviewed. Do not protect anything valuable with this tool.**
 > Feel free to run and test. Feedback and suggestions welcome.
 
-Purpose: the negotiation layer for AI agents. Agents negotiate in sealed rounds, within limits their owners signed, and anyone can check the record. Underneath, Mattering seals digital information until a future time and lets anyone check the seal and the opening.
+**Mattering is an agent-to-agent negotiation platform: a neutral venue where two companies' AI agents agree a price within limits their people set.** Each round, both agents seal one offer, the two open together, and a deal is done at the midpoint when they cross. Neither agent can see the other's limit or offer beyond its own, and anyone can check the record without taking Mattering's word for the outcome. It also runs sealed-bid auctions. This repository is Mattering Core, the open-source part: the protocol, the SDK, a local MCP server and the verifier. Underneath, it seals digital information until a future time and lets anyone check the seal and the opening.
 
 **See it running:** [mattering.ai/demo](https://mattering.ai/demo) runs a sealed-bid auction between three software agents, and a sealed negotiation between two, on this code, against a public clock.
 
@@ -12,6 +12,8 @@ Purpose: the negotiation layer for AI agents. Agents negotiate in sealed rounds,
 **Or run the MCP server yourself:** [`packages/mcp`](packages/mcp), published as [`@mattering/mcp`](https://www.npmjs.com/package/@mattering/mcp), is an MCP server in this repository that runs on your own machine. Your keys stay with you and every offer is sealed there (`npx -y @mattering/mcp`; [below](#on-your-own-machine)).
 
 **Build on it:** a platform API and SDK run sealed auctions, negotiations and limit matches from your own systems, with each participant sealing on its own machine ([docs/api.md](docs/api.md)).
+
+**Background:** [what agent-to-agent negotiation is](https://mattering.ai/guides/agent-to-agent-negotiation), [where it fits beside A2A, AP2, MCP, ACP, UCP and x402](https://mattering.ai/guides/agent-protocols), and [what went wrong in 1,440 negotiations between AI agents](https://mattering.ai/research), with the data.
 
 Mattering uses existing cryptography. The time lock is [drand](https://drand.love)'s tlock, called through drand's own library. What Mattering adds is a documented envelope format, a witness log with receipts and deadlines, a verifier that recomputes an outcome from published evidence, and a demo that shows all of it working.
 
@@ -46,7 +48,7 @@ Three rules shaped it:
 **A witness and registry service**
 
 - An **HTTP service** that keeps the log, enforces deadlines, stores envelopes and publishes the evidence for anyone to check. One log runs for a long time and carries many auctions; each auction's evidence covers only its own stretch of it.
-- **Cosigners**: independent parties who countersign the log, dated, before any bid can be read, so the witness cannot rewrite it or move the close afterwards. They speak the same protocol as the public transparency-log witness network (C2SP tlog-witness). The shared log at mattering.ai/log has been accepted onto the Witness Network's testing list, but no public witness has cosigned it yet.
+- **Cosigners**: independent parties who countersign the log, dated, before any bid can be read, so the witness cannot rewrite it or move the close afterwards. They speak the same protocol as the public transparency-log witness network (C2SP tlog-witness). Since December 2026 the shared log at mattering.ai/log has been cosigned by three public witnesses from the Witness Network, none run by us (`witness.stagemole.eu`, `staging.witness.transparency.goog/ring-any-bells` and `markovianprotocol.com/witness`); each policy needs two of the three.
 - **Sealed statements**: commit to a prediction or decision before a deadline; it opens for everyone at a set time.
 - **Sealed negotiation**: a buyer and a seller, such as two firms' software agents, each seal an offer to the other; the offers open together, and if they cross the deal is at the midpoint. The witness cannot read them; a party can disclose them to an auditor.
 - **Agent mandates**: an organisation signs that its agent's key may negotiate up to a limit. The limit is committed, not shown, so the other side cannot learn it and the organisation cannot change it later; shown to an auditor, it proves whether a deal was within the agent's authority.
@@ -257,7 +259,7 @@ Nothing private sits between a seal and its verifier: every result Mattering Clo
 
 ## The npm packages
 
-[`@mattering/core`](https://www.npmjs.com/package/@mattering/core) and [`@mattering/client`](https://www.npmjs.com/package/@mattering/client) are on npm, at version 0.2.0 ([what changed](CHANGELOG.md)):
+[`@mattering/core`](https://www.npmjs.com/package/@mattering/core) and [`@mattering/client`](https://www.npmjs.com/package/@mattering/client) are on npm ([what changed](CHANGELOG.md)):
 
 ```bash
 npm install @mattering/client

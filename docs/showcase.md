@@ -59,7 +59,7 @@ Each makes a real attempt against the running system.
 
 - The companies and the lot are invented. The bidders are shown as Company A, B and C; the model is given a fuller description of each (a coffee-shop chain, a phone network, an online travel agent) to bid from.
 - Each agent is given a private ceiling, drawn at random for each auction, and decides what to bid. A language model decides if one is configured (next section); otherwise a short script does. The page says which, agent by agent.
-- Until public witnesses cosign the log, the cosigner is run by the same operator as the auctioneer. The page's scenario says so, and never calls it independent.
+- On mattering.ai the log is cosigned by public witnesses we don't run, and the page says so. On a laptop, the cosigner is run by the same operator as the auctioneer, and is not independent.
 - In offline mode the clock is simulated by the machine running the demo, which could therefore open bids early. The page shows a "Simulated clock" label under the countdown and names the simulated clock wherever it would otherwise name drand.
 
 ## The agents and the language model

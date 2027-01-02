@@ -37,13 +37,13 @@ const SPECS: Spec[] = [
   },
   {
     dir: "client",
-    description: "The SDK for Mattering's platform: sealed negotiations and sealed-bid auctions between agents, sealed on your own machine and checked against the public evidence. Proof of concept, not security reviewed.",
-    keywords: ["ai-agents", "agent-to-agent", "negotiation", "sealed-bid", "auction", "drand", "verifiable"],
+    description: "SDK for agent-to-agent negotiation on Mattering: sealed negotiations and sealed-bid auctions between agents, sealed on your own machine and checked against the public evidence. Proof of concept, not security reviewed.",
+    keywords: ["ai-agents", "agent-to-agent", "agent-negotiation", "agentic-commerce", "negotiation", "sealed-bid", "auction", "drand", "verifiable"],
   },
   {
     dir: "mcp",
-    description: "Mattering's MCP server on your own machine: your assistant negotiates sealed offers for you, with your keys kept here and your organisation verified by its domain. Proof of concept, not security reviewed.",
-    keywords: ["mcp", "model-context-protocol", "ai-agents", "negotiation", "sealed-bid", "claude", "verifiable"],
+    description: "MCP server for AI agent negotiation, run on your own machine: your assistant negotiates sealed offers for you, with your keys kept here and your organisation verified by its domain. Proof of concept, not security reviewed.",
+    keywords: ["mcp", "mcp-server", "model-context-protocol", "ai-agents", "agent-to-agent", "agent-negotiation", "negotiation", "sealed-bid", "claude", "verifiable"],
     node: true,
   },
 ];
