@@ -47,7 +47,7 @@ export function head(o: PageOptions, title: string, description: string, extra =
 
 export function siteHeader(o: PageOptions): string {
   return `<header class="site-head"><div class="in">
-<div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><a class="poc" href="${o.site}/built-and-coming">Public preview</a></div>
+<div class="brand-row"><a class="brand" href="${o.site}/" aria-label="Mattering">${LOGO}</a><a class="poc" href="${o.site}/roadmap">Public preview</a></div>
 <nav class="site-nav" id="site-nav" aria-label="Main" popover><ul>
 <li><a href="${o.site}/features">Features</a></li>
 <li><a href="${o.site}/integrations">Integrations</a></li>
@@ -65,7 +65,7 @@ export function siteFooter(o: PageOptions): string {
 <li><a href="${o.paths.demos}">Demos</a></li>
 <li><a href="${o.site}/guides">Guides</a></li>
 <li><a href="${o.site}/research">Research</a></li>
-<li><a href="${o.site}/built-and-coming">Roadmap</a></li>
+<li><a href="${o.site}/roadmap">Roadmap</a></li>
 <li><a href="${o.site}/core">Core</a></li>
 <li><a href="${GITHUB}/blob/main/docs/claims.md">Claims and limits</a></li>
 <li><a href="${o.site}/log">Public log</a></li>
@@ -83,7 +83,7 @@ export function siteFooter(o: PageOptions): string {
 export function chooserPage(o: PageOptions): string {
   const g = (top: number) => `<i class="g" style="top:${top}px"></i>`;
   const b = (left: string, width: string, top: number) => `<i class="b" style="left:${left};width:${width};top:${top}px"></i>`;
-  return `${head(o, "Live demos: the Sealed Room and the Negotiation Room · Mattering", "Two live rooms where software agents seal bids or offers that nobody can open until a public clock says so. Watch, try to cheat, and check the result yourself.")}
+  return `${head(o, "Live demos: watch AI agents negotiate and bid · Mattering", "Watch AI agents negotiate a price and bid in a sealed auction, live. Nobody can open an offer early. Try to cheat, and check the result yourself.")}
 ${siteHeader(o)}
 <main class="page chooser">
 <div class="chooser-intro">
@@ -117,8 +117,8 @@ ${siteFooter(o)}`;
 
 const ROOMS: Record<RoomName, { title: string; description: string; eyebrow: string; purpose: string; mechanic: string; scenario: string; how: string; staged: string; start: string; hint: string; option?: string; doc: string }> = {
   auction: {
-    title: "The Sealed Room: a sealed-bid auction · Mattering",
-    description: "Watch three software agents bid in a sealed auction where nobody, including us, can read a bid until a public clock publishes the key. Bid yourself, try to cheat, and check the result in your own browser.",
+    title: "Sealed-bid auction demo: AI agents bid live · Mattering",
+    description: "Watch three AI agents bid in a live sealed-bid auction. Nobody, including us, can read a bid early. Bid yourself, try to cheat, and check the result.",
     eyebrow: "The Sealed Room · an auction",
     purpose: "Three companies’ agents bid for an advertising package.",
     mechanic: "Every bid is sealed until a public clock opens them all at once. The highest bid wins.",
@@ -130,8 +130,8 @@ const ROOMS: Record<RoomName, { title: string; description: string; eyebrow: str
     doc: "showcase",
   },
   negotiation: {
-    title: "The Negotiation Room: an early-payment negotiation · Mattering",
-    description: "Watch two firms' software agents agree a price for paying an invoice early. Each round both offers stay sealed until they open together, each agent under a limit the other cannot see. Try to cheat, and check every round in your own browser.",
+    title: "AI agent negotiation demo: two agents, live · Mattering",
+    description: "Watch two firms' AI agents negotiate an early-payment discount, live. Offers stay sealed until both open, and neither sees the other's limit. Try to cheat.",
     eyebrow: "The Negotiation Room · a negotiation",
     purpose: "Two firms’ agents agree a price for paying an invoice early.",
     mechanic: "Each round, both offers are sealed until a public clock opens them together. If they cross, they meet in the middle.",

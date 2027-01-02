@@ -61,7 +61,7 @@ Without a key, the scripts decide: each agent concedes toward its limit, reachin
 - Both agents run on the same server, which holds both firms' keys and mandate openings. In practice each agent runs at its own firm.
 - The firms, the invoice and the limits are invented. Where the firms have domains, those are demonstration addresses we run: the check shows who controls the address, which is all a domain check ever shows, not who the firm is. The offers come from a language model if one is configured, and from a script otherwise.
 - The disclosure to the visitor is automatic. In practice a firm decides whom to disclose to.
-- Until public witnesses cosign the log, the cosigner is run by the same operator. The page's scenario says we run the agents' server and hold both keys; the home page and these documents give the general limits.
+- On mattering.ai the log is cosigned by public witnesses we don't run. On a laptop, the cosigner is run by the same operator. The page's scenario says we run the agents' server and hold both keys; the home page and these documents give the general limits.
 
 ## On the website
 

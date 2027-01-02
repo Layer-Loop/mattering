@@ -89,7 +89,7 @@ The session engine, its HTTP API ([api.md](api.md)) and the MCP server ([mcp.md]
 
 | Component | Owned and run by |
 | --- | --- |
-| A deployed public witness and registry | Mattering. The demonstration's shared log is the first step; it has been accepted onto the Witness Network's testing list, but no public witness cosigns it yet |
+| A deployed public witness and registry | Mattering. The demonstration's shared log is the first step; since December 2026 three public witnesses from the Witness Network cosign it |
 | Cosigners | Parties independent of Mattering |
 | Anchoring checkpoints to a public ledger | Mattering's witness |
 | Range proofs, durable storage | Undecided; only if review supports them |
